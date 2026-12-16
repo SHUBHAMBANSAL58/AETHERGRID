@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AETHERGRID — Offline Standalone Preview Edition</title>
+  <style>
+    :root {
+      --bg: #07090e;
+      --surface: #0d111a;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #06b6d4;
+      --amber: #f59e0b;
+      --emerald: #10b981;
+      --rose: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 20px; }
+    .banner {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .sub { font-size: 13px; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, button {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 13px;
+    }
+    button.primary { background: #0891b2; border-color: #0891b2; color: #fff; cursor: pointer; font-weight: 600; }
+    button.secondary { cursor: pointer; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .kpi-val { font-size: 26px; font-weight: 700; color: var(--accent); }
+    .kpi-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(30,41,59,0.7); font-size: 11px; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    svg { width: 100%; height: 200px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="banner">
+      <strong>OFFLINE STANDALONE PREVIEW EDITION:</strong> This single-file HTML artifact operates with built-in sample environmental data and local browser calculations with zero external dependencies or network calls. It is not the full cloud-connected AETHERGRID production backend (live Open-Meteo telemetry, Gemini AI Copilot tool calling, and Firestore persistence require the full-stack server).
+    </div>
+
+    <header>
+      <div>
+        <h1>AETHERGRID — Offline Planetary &amp; Urban Preview</h1>
+        <div class="sub">Understand the Environment · Standalone Client-Side Edition</div>
+      </div>
+      <div class="controls">
+        <input id="searchBox" type="search" placeholder="Filter sample station..." aria-label="Filter sample station" />
+        <select id="citySelect" aria-label="Select station"></select>
+        <button id="unitBtn" class="secondary" type="button">Unit: °C</button>
+        <button id="exportBtn" class="primary" type="button">Export Sample CSV</button>
+      </div>
+    </header>
+
+    <div class="grid-4" id="kpiGrid"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="kpi-label">Sample 24-Hour Temperature Curve</div>
+        <svg id="tempChart" viewBox="0 0 560 190" role="img" aria-label="Sample 24-hour temperature line chart"></svg>
+        <div class="kpi-foot mono" id="chartFoot">Sample telemetry curve · In-memory dataset</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Local Explainable Risk &amp; Pollutant Breakdown</div>
+        <div id="pollutantTable"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kpi-label">Cross-Station Sample Benchmark</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Station</th>
+            <th>Coordinates</th>
+            <th>Temp</th>
+            <th>US AQI</th>
+            <th>PM2.5 (µg/m³)</th>
+            <th>Local Risk Score</th>
+          </tr>
+        </thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const SAMPLE_CITIES = [
+      { id: 'delhi', name: 'New Delhi, India', lat: 28.614, lon: 77.209, tempC: 19.2, humidity: 64, windKmh: 5.4, aqi: 138, pm25: 56.2, pm10: 68.4, no2: 49.1, hourly: [16,15,14,14,15,17,19,21,23,24,22,20] },
+      { id: 'mumbai', name: 'Mumbai, India', lat: 19.076, lon: 72.878, tempC: 27.6, humidity: 69, windKmh: 9.6, aqi: 156, pm25: 62.0, pm10: 78.1, no2: 41.2, hourly: [25,25,24,25,26,28,30,31,30,29,28,27] },
+      { id: 'london', name: 'London, UK', lat: 51.507, lon: -0.128, tempC: 11.4, humidity: 84, windKmh: 14.2, aqi: 42, pm25: 7.2, pm10: 14.8, no2: 21.5, hourly: [9,9,8,9,10,11,12,13,12,11,10,10] },
+      { id: 'tokyo', name: 'Tokyo, Japan', lat: 35.676, lon: 139.650, tempC: 10.8, humidity: 68, windKmh: 7.8, aqi: 54, pm25: 10.4, pm10: 19.2, no2: 24.8, hourly: [8,7,7,8,10,12,13,13,12,11,10,9] },
+      { id: 'reykjavik', name: 'Reykjavik, Iceland', lat: 64.147, lon: -21.943, tempC: 2.4, humidity: 78, windKmh: 22.1, aqi: 18, pm25: 2.1, pm10: 5.4, no2: 4.3, hourly: [1,1,1,2,2,3,3,3,2,2,2,1] }
+    ];
+
+    let unit = 'C';
+    let selectedId = SAMPLE_CITIES[0].id;
+    let filterText = '';
+
+    function fmtTemp(c) {
+      return unit === 'C' ? c.toFixed(1) + '°C' : (c * 9 / 5 + 32).toFixed(1) + '°F';
+    }
+
+    function computeLocalRisk(c) {
+      const heat = Math.max(0, Math.min(100, (c.tempC - 22) * 4.5));
+      const wind = Math.min(100, (c.windKmh / 65) * 100);
+      const aqiScore = Math.min(100, (c.aqi / 300) * 100);
+      return Math.round(heat * 0.25 + wind * 0.2 + aqiScore * 0.55);
+    }
+
+    function render() {
+      const filtered = SAMPLE_CITIES.filter((c) => c.name.toLowerCase().includes(filterText.toLowerCase()));
+      const list = filtered.length ? filtered : SAMPLE_CITIES;
+      if (!list.some((c) => c.id === selectedId)) selectedId = list[0].id;
+      const city = SAMPLE_CITIES.find((c) => c.id === selectedId) || SAMPLE_CITIES[0];
+      const risk = computeLocalRisk(city);
+
+      const sel = document.getElementById('citySelect');
+      sel.innerHTML = list.map((c) => `<option value="${c.id}" ${c.id === city.id ? 'selected' : ''}>${c.name}</option>`).join('');
+
+      document.getElementById('kpiGrid').innerHTML = [
+        { label: 'Sample Temperature', val: fmtTemp(city.tempC), foot: `Humidity ${city.humidity}% · Sample dataset` },
+        { label: 'Sample US EPA AQI', val: String(city.aqi), foot: `PM2.5 ${city.pm25} µg/m³ · Offline sample` },
+        { label: 'Sample Wind Speed', val: city.windKmh.toFixed(1) + ' km/h', foot: `Coords ${city.lat.toFixed(2)}°, ${city.lon.toFixed(2)}°` },
+        { label: 'Local Risk Indicator', val: risk + '/100', foot: 'Computed locally in browser JS' }
+      ].map((k) => `<div class="card"><div class="kpi-label">${k.label}</div><div class="kpi-val mono">${k.val}</div><div class="kpi-foot">${k.foot}</div></div>`).join('');
+
+      // SVG Line Chart
+      const pts = city.hourly.map((v) => unit === 'C' ? v : (v * 9 / 5 + 32));
+      const minV = Math.min(...pts) - 2;
+      const maxV = Math.max(...pts) + 2;
+      const coords = pts.map((v, i) => {
+        const x = 35 + (i / (pts.length - 1)) * 505;
+        const y = 165 - ((v - minV) / (maxV - minV || 1)) * 140;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      document.getElementById('tempChart').innerHTML = `
+        <line x1="35" y1="25" x2="540" y2="25" stroke="#1e293b" stroke-dasharray="3 3" />
+        <line x1="35" y1="95" x2="540" y2="95" stroke="#1e293b" stroke-dasharray="3 3" />
+        <line x1="35" y1="165" x2="540" y2="165" stroke="#1e293b" />
+        <text x="4" y="29" fill="#94a3b8" font-size="11">${maxV.toFixed(0)}°${unit}</text>
+        <text x="4" y="165" fill="#94a3b8" font-size="11">${minV.toFixed(0)}°${unit}</text>
+        <polyline fill="none" stroke="#06b6d4" stroke-width="2.5" points="${coords}" />
+      `;
+      document.getElementById('chartFoot').textContent = `${city.name} · Offline sample 2-hourly progression (°${unit})`;
+
+      document.getElementById('pollutantTable').innerHTML = `
+        <table>
+          <tbody>
+            <tr><td>PM2.5 (Fine Particulate)</td><td class="mono">${city.pm25} µg/m³</td></tr>
+            <tr><td>PM10 (Coarse Particulate)</td><td class="mono">${city.pm10} µg/m³</td></tr>
+            <tr><td>NO₂ (Nitrogen Dioxide)</td><td class="mono">${city.no2} µg/m³</td></tr>
+            <tr><td>Composite Local Risk</td><td class="mono">${risk} / 100</td></tr>
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById('compareBody').innerHTML = SAMPLE_CITIES.map((c) => `
+        <tr>
+          <td><strong>${c.name}</strong></td>
+          <td class="mono">${c.lat.toFixed(2)}, ${c.lon.toFixed(2)}</td>
+          <td class="mono">${fmtTemp(c.tempC)}</td>
+          <td class="mono">${c.aqi}</td>
+          <td class="mono">${c.pm25}</td>
+          <td class="mono">${computeLocalRisk(c)}/100</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('searchBox').addEventListener('input', (e) => { filterText = e.target.value; render(); });
+    document.getElementById('citySelect').addEventListener('change', (e) => { selectedId = e.target.value; render(); });
+    document.getElementById('unitBtn').addEventListener('click', (e) => {
+      unit = unit === 'C' ? 'F' : 'C';
+      e.target.textContent = 'Unit: °' + unit;
+      render();
+    });
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const rows = ['station,lat,lon,temp_c,us_aqi,pm25_ugm3,sample_note'];
+      SAMPLE_CITIES.forEach((c) => rows.push(`"${c.name}",${c.lat},${c.lon},${c.tempC},${c.aqi},${c.pm25},"OFFLINE_SAMPLE_DATA"`));
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'aethergrid_offline_sample.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    render();
+  </script>
+</body>
+</html>

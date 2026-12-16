@@ -1,0 +1,310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Read-only connectivity probe document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Helper Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isEmailVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'bansalshubham662@gmail.com'
+      );
+    }
+
+    function isValidCoords(lat, lon) {
+      return lat is number && lat >= -90 && lat <= 90 &&
+             lon is number && lon >= -180 && lon <= 180;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.uid is string && data.uid == userId && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.tempUnit in ['C', 'F'] &&
+             data.windUnit in ['kmh', 'ms', 'mph'] &&
+             data.theme in ['dark', 'light'] &&
+             (!('defaultLocationName' in data) || (data.defaultLocationName is string && data.defaultLocationName.size() <= 120)) &&
+             (!('defaultLat' in data) || (data.defaultLat is number && data.defaultLat >= -90 && data.defaultLat <= 90)) &&
+             (!('defaultLon' in data) || (data.defaultLon is number && data.defaultLon >= -180 && data.defaultLon <= 180)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSavedLocation(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.country is string && data.country.size() <= 100 &&
+             (!('admin1' in data) || (data.admin1 is string && data.admin1.size() <= 100)) &&
+             isValidCoords(data.lat, data.lon) &&
+             (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 80)) &&
+             (!('label' in data) || (data.label is string && data.label.size() <= 60)) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidSavedComparison(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.cityKeys is list && data.cityKeys.size() >= 1 && data.cityKeys.size() <= 6 &&
+             data.cityKeys[0] is string && data.cityKeys[0].size() <= 120 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidAlertRule(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             isValidCoords(data.lat, data.lon) &&
+             data.metric in ['temperature', 'aqi', 'pm25', 'wind_speed', 'precipitation_prob'] &&
+             data.operator in ['gt', 'lt'] &&
+             data.threshold is number && data.threshold >= -100 && data.threshold <= 1000 &&
+             data.enabled is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidAlertNotification(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.ruleId is string && data.ruleId.size() >= 1 && data.ruleId.size() <= 128 && data.ruleId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.metric is string && data.metric.size() >= 1 && data.metric.size() <= 40 &&
+             data.observedValue is number &&
+             data.threshold is number &&
+             data.severity in ['advisory', 'elevated', 'high'] &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+             data.read is bool &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidCopilotThread(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidCopilotMessage(data, userId, threadId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.threadId is string && data.threadId == threadId && data.threadId.size() <= 128 && data.threadId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.role in ['user', 'assistant'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 8000 &&
+             (!('sources' in data) || (data.sources is list && data.sources.size() <= 10 && (data.sources.size() == 0 || data.sources[0] is string))) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidMLExperiment(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.modelType in ['anomaly_zscore', 'temperature_ols', 'aqi_correlation', 'forecast_eval'] &&
+             data.modelVersion is string && data.modelVersion.size() >= 1 && data.modelVersion.size() <= 40 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidGeneratedReport(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.reportType in ['weather', 'air_quality', 'comparison', 'risk', 'historical'] &&
+             data.format in ['csv', 'json', 'pdf_print'] &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.period is string && data.period.size() >= 1 && data.period.size() <= 80 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidStudioRecord(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.category in ['decision', 'svg_layer', 'doc_analysis', 'research', 'transcript', 'embedding_item', 'music_track', 'video_clip'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4000 &&
+             data.payloadJson is string && data.payloadJson.size() <= 65536 &&
+             data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+                       incoming().keys().hasAll(['uid', 'email', 'displayName', 'tempUnit', 'windUnit', 'theme', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'tempUnit', 'windUnit', 'theme', 'defaultLocationName', 'defaultLat', 'defaultLon', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && (isOwner(userId) || isAdmin()) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'tempUnit', 'windUnit', 'theme', 'defaultLocationName', 'defaultLat', 'defaultLon', 'updatedAt']);
+      allow delete: if false;
+
+      match /saved_locations/{locationId} {
+        allow get: if isValidId(userId) && isValidId(locationId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(locationId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'country', 'lat', 'lon', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'country', 'admin1', 'lat', 'lon', 'timezone', 'label', 'createdAt']) &&
+                         isValidSavedLocation(incoming(), userId) &&
+                         incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(locationId) && (isOwner(userId) || isAdmin()) &&
+                         isValidSavedLocation(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['label']);
+        allow delete: if isValidId(userId) && isValidId(locationId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /saved_comparisons/{comparisonId} {
+        allow get: if isValidId(userId) && isValidId(comparisonId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(comparisonId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'cityKeys', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'cityKeys', 'createdAt']) &&
+                         isValidSavedComparison(incoming(), userId) &&
+                         incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(comparisonId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /alert_rules/{ruleId} {
+        allow get: if isValidId(userId) && isValidId(ruleId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(ruleId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'locationName', 'lat', 'lon', 'metric', 'operator', 'threshold', 'enabled', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'locationName', 'lat', 'lon', 'metric', 'operator', 'threshold', 'enabled', 'createdAt', 'updatedAt']) &&
+                         isValidAlertRule(incoming(), userId) &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(ruleId) && (isOwner(userId) || isAdmin()) &&
+                         isValidAlertRule(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'threshold', 'operator', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(ruleId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(notificationId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'ruleId', 'locationName', 'metric', 'observedValue', 'threshold', 'severity', 'message', 'read', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'ruleId', 'locationName', 'metric', 'observedValue', 'threshold', 'severity', 'message', 'read', 'createdAt']) &&
+                         isValidAlertNotification(incoming(), userId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/alert_rules/$(incoming().ruleId)) &&
+                         incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin()) &&
+                         isValidAlertNotification(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /copilot_threads/{threadId} {
+        allow get: if isValidId(userId) && isValidId(threadId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(threadId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'locationName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'locationName', 'createdAt', 'updatedAt']) &&
+                         isValidCopilotThread(incoming(), userId) &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(threadId) && (isOwner(userId) || isAdmin()) &&
+                         isValidCopilotThread(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'locationName', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(threadId) && (isOwner(userId) || isAdmin());
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(threadId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+          allow list: if isValidId(userId) && isValidId(threadId) && (isOwner(userId) || isAdmin());
+          allow create: if isValidId(userId) && isValidId(threadId) && isValidId(messageId) && isOwner(userId) &&
+                           incoming().keys().hasAll(['userId', 'threadId', 'role', 'content', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'threadId', 'role', 'content', 'sources', 'createdAt']) &&
+                           isValidCopilotMessage(incoming(), userId, threadId) &&
+                           exists(/databases/$(database)/documents/users/$(userId)/copilot_threads/$(threadId)) &&
+                           incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(threadId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+        }
+      }
+
+      match /ml_experiments/{experimentId} {
+        allow get: if isValidId(userId) && isValidId(experimentId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(experimentId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'modelType', 'modelVersion', 'locationName', 'summary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'modelType', 'modelVersion', 'locationName', 'summary', 'createdAt']) &&
+                         isValidMLExperiment(incoming(), userId) &&
+                         incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(experimentId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /generated_reports/{reportId} {
+        allow get: if isValidId(userId) && isValidId(reportId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(reportId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'reportType', 'format', 'locationName', 'period', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'reportType', 'format', 'locationName', 'period', 'createdAt']) &&
+                         isValidGeneratedReport(incoming(), userId) &&
+                         incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(reportId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /studio_records/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(recordId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'category', 'title', 'locationName', 'summary', 'payloadJson', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'category', 'title', 'locationName', 'summary', 'payloadJson', 'createdAt']) &&
+                         isValidStudioRecord(incoming(), userId) &&
+                         incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(recordId) && (isOwner(userId) || isAdmin());
+      }
+    }
+  }
+}
