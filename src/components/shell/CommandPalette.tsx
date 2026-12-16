@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Compass, MapPin, RefreshCw, Search, SunMoon, X } from 'lucide-react';
 import type { ExperienceMode, GeoLocation, ModuleId, ThemeMode } from '../../types/aethergrid';
 import { EXPERIENCE_MODES } from '../../lib/analytics';
+import { apiSearchLocations } from '../../lib/apiClient';
 import { GLOBAL_MONITORING_CITIES } from '../globe/earthData';
 
 export interface PaletteModuleItem {
@@ -77,13 +78,8 @@ export function CommandPalette({
     const timer = setTimeout(async () => {
       setSearchingGeo(true);
       try {
-        const res = await fetch(`/api/geocode?q=${encodeURIComponent(trimmed)}`, {
-          signal: controller.signal,
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setRemoteLocations(data.results ?? []);
-        }
+        const data = await apiSearchLocations(trimmed, controller.signal);
+        setRemoteLocations(data.results ?? []);
       } catch {
         if (!controller.signal.aborted) setRemoteLocations([]);
       } finally {

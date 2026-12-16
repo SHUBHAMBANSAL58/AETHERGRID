@@ -17,6 +17,7 @@ import {
   triggerFileDownload,
 } from '../../lib/exporters';
 import { logMLExperimentToCloud } from '../../lib/firebase';
+import { apiRunMlAnalysis } from '../../lib/apiClient';
 import { AttributionLine, ErrorBanner, LoadingSkeleton, MetricTile, Panel, SectionHeader } from '../ui/Primitives';
 import {
   BarSeriesChart,
@@ -270,16 +271,7 @@ export function MLLabModule({
     setError(null);
     setSavedNotice(null);
     try {
-      const res = await fetch('/api/ml/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ location: bundle.location, windowDays: days }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || `HTTP ${res.status}`);
-      }
-      const json = (await res.json()) as MLAnalysisResponse;
+      const json = await apiRunMlAnalysis(bundle.location, days);
       setMlData(json);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ML computation failed');

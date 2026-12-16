@@ -33,6 +33,7 @@ import { buildCsvReport, buildJsonReport, triggerFileDownload, type CsvReportTyp
 import { logReportToCloud } from '../../lib/firebase';
 import { buildExecutiveAssessmentModel, type ExecutiveReportType } from '../../lib/pdfAssessmentData';
 import { exportExecutiveAssessmentPdfDetailed } from '../../lib/pdfExporter';
+import { apiGetHealth } from '../../lib/apiClient';
 import { DualLineChart } from '../charts/TelemetryCharts';
 import { PdfExportDialog } from '../ui/PdfExportDialog';
 import { AttributionLine, EmptyState, ErrorBanner, LoadingSkeleton, Panel, SectionHeader } from '../ui/Primitives';
@@ -712,11 +713,7 @@ export function DataSourcesAndAdminModule({ mode }: { mode: 'sources' | 'admin' 
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/health');
-      if (!res.ok) {
-        throw new Error(`Health endpoint returned HTTP ${res.status}`);
-      }
-      const data = await res.json();
+      const data = await apiGetHealth(true);
       setProviders(data.providers ?? []);
       setCacheInfo(data.cache ?? null);
       setGeminiReady(Boolean(data.geminiConfigured));

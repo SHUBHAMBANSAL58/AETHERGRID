@@ -11,6 +11,7 @@ import {
 } from '../../lib/studioUtils';
 import { saveStudioRecordInCloud } from '../../lib/firebase';
 import { triggerFileDownload } from '../../lib/exporters';
+import { apiCallAiEndpoint } from '../../lib/apiClient';
 import { ErrorBanner, Panel, SectionHeader } from '../ui/Primitives';
 
 interface CorpusEntry {
@@ -151,7 +152,7 @@ export function CreativeMediaStudio({
     setSvgLoading(true);
     setSvgError(null);
     try {
-      const res = await fetch('/api/ai/svg-layers', {
+      const data = await apiCallAiEndpoint<{ svgMarkup?: string; previewDataUrl?: string }>('/api/ai/svg-layers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -161,8 +162,6 @@ export function CreativeMediaStudio({
           referenceImage: svgRefImage,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       if (data.svgMarkup) {
         const clean = stripDangerousSvgMarkup(DOMPurify.sanitize(data.svgMarkup, { USE_PROFILES: { svg: true } }));
         setSvgMarkup(clean);
@@ -196,7 +195,7 @@ export function CreativeMediaStudio({
     setVideoLoading(true);
     setVideoError(null);
     try {
-      const res = await fetch('/api/ai/video/generate', {
+      const data = await apiCallAiEndpoint<{ videoDataUrl: string }>('/api/ai/video/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -207,8 +206,6 @@ export function CreativeMediaStudio({
           sourceImage: videoSourceImage,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setVideoResultUrl(data.videoDataUrl);
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Video generation failed');
@@ -222,18 +219,19 @@ export function CreativeMediaStudio({
     setEmbedLoading(true);
     setEmbedError(null);
     try {
-      const res = await fetch('/api/ai/embeddings/rank', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          queryText,
-          queryImageDataUrl: queryImage,
-          queryAudioDataUrl: queryAudio,
-          corpus,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const data = await apiCallAiEndpoint<{ results?: { id: string; title: string; text: string; score: number }[] }>(
+        '/api/ai/embeddings/rank',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            queryText,
+            queryImageDataUrl: queryImage,
+            queryAudioDataUrl: queryAudio,
+            corpus,
+          }),
+        }
+      );
       setEmbedResults(Array.isArray(data.results) ? data.results : []);
     } catch (err) {
       setEmbedError(err instanceof Error ? err.message : 'Embedding search failed');

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapPin, Search, X } from 'lucide-react';
 import type { GeoLocation } from '../../types/aethergrid';
+import { apiSearchLocations } from '../../lib/apiClient';
 
 export function LocationSearch({
   currentLocation,
@@ -35,15 +36,10 @@ export function LocationSearch({
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/geocode?q=${encodeURIComponent(query.trim())}`, {
-          signal: controller.signal,
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setResults(data.results ?? []);
-          setSourceNote(data.source ?? '');
-          setActiveIdx(0);
-        }
+        const data = await apiSearchLocations(query.trim(), controller.signal);
+        setResults(data.results ?? []);
+        setSourceNote(data.source ?? '');
+        setActiveIdx(0);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
           setResults([]);

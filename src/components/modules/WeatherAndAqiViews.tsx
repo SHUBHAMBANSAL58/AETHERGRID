@@ -24,6 +24,7 @@ import {
 import { exportExecutiveAssessmentPdf } from '../../lib/pdfExporter';
 import { playSpatialFromEvent } from '../../lib/sound';
 import { GLOBAL_MONITORING_CITIES } from '../globe/earthData';
+import { apiCompareCities } from '../../lib/apiClient';
 import { AqiStatusBadge, AttributionLine, ErrorBanner, LoadingSkeleton, MetricTile, Panel, SectionHeader } from '../ui/Primitives';
 import { TickerValue } from '../ui/TickerValue';
 import {
@@ -326,13 +327,7 @@ export function AirQualityModule({
     setPeerError(null);
     try {
       const cities = [bundle.location, ...regionalPeers];
-      const res = await fetch('/api/compare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cities }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      const json = await apiCompareCities(cities);
       const loaded = (json.bundles ?? []) as EnvironmentBundle[];
       setRegionalBundles(loaded);
       if (loaded.length > 0 && onComparisonUpdated) onComparisonUpdated(loaded);

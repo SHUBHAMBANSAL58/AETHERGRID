@@ -41,6 +41,7 @@ import {
   toggleAlertRuleInCloud,
 } from './lib/firebase';
 import { ambientSoundscape, playUiTone } from './lib/sound';
+import { apiGetEnvironmentBundle } from './lib/apiClient';
 import { GLOBAL_MONITORING_CITIES } from './components/globe/earthData';
 import { AppShell } from './components/shell/AppShell';
 import { ErrorBanner, LoadingSkeleton } from './components/ui/Primitives';
@@ -289,13 +290,7 @@ export default function App() {
     setLoadingBundle(true);
     setBundleError(null);
     try {
-      const url = `/api/environment/bundle?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}&country=${encodeURIComponent(loc.country)}`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || `HTTP ${res.status}`);
-      }
-      const json = (await res.json()) as EnvironmentBundle;
+      const json = await apiGetEnvironmentBundle(loc);
       setBundle(json);
     } catch (err) {
       setBundleError(err instanceof Error ? err.message : 'Unable to fetch environment telemetry');

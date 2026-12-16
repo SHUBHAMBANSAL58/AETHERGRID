@@ -12,6 +12,7 @@ import { Bot, ExternalLink, Globe, MapPin, Navigation, Search, Wind } from 'luci
 import type { EnvironmentBundle, GeoLocation, GroundingCitation, ModuleId } from '../../types/aethergrid';
 import { haversineDistanceKm } from '../../lib/analytics';
 import { GLOBAL_MONITORING_CITIES } from '../globe/earthData';
+import { apiCallAiEndpoint } from '../../lib/apiClient';
 import { ErrorBanner, Panel, SectionHeader } from '../ui/Primitives';
 
 const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
@@ -204,7 +205,7 @@ export function MapsAndGroundingModule({
     setGroundingLoading(true);
     setGroundingError(null);
     try {
-      const res = await fetch('/api/ai/grounding', {
+      const data = await apiCallAiEndpoint<{ answer?: string; citations?: GroundingCitation[] }>('/api/ai/grounding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -214,10 +215,6 @@ export function MapsAndGroundingModule({
           lon: currentLocation.lon,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
       setGroundingAnswer(data.answer || '');
       setGroundingCitations(Array.isArray(data.citations) ? data.citations : []);
     } catch (err) {

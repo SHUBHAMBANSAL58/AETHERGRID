@@ -29,6 +29,13 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import {
+  apiCallAiEndpoint,
+  apiCompareCities,
+  apiGetEnvironmentBundle,
+  apiGetResearchDatasets,
+  apiRunMlAnalysis,
+} from '../../lib/apiClient';
 import type {
   AgentRoutingProfile,
   CopilotModelOption,
@@ -466,7 +473,7 @@ export function CopilotModule({
     setSessionNotice(null);
 
     try {
-      const res = await fetch('/api/copilot/chat', {
+      const data = await apiCallAiEndpoint<Record<string, any>>('/api/copilot/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -482,10 +489,6 @@ export function CopilotModule({
             .map((m) => ({ role: m.role, content: m.content })),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
       setMessages((prev) => [
         ...prev,
         {
@@ -546,12 +549,7 @@ export function CopilotModule({
       ];
 
       if (wf.id === 'location-briefing') {
-        const bundleRes = await fetch(
-          `/api/environment/bundle?lat=${location.lat}&lon=${location.lon}&name=${encodeURIComponent(location.name)}&country=${encodeURIComponent(location.country)}`,
-          { signal: controller.signal }
-        );
-        const b = (await bundleRes.json()) as EnvironmentBundle;
-        if (!bundleRes.ok) throw new Error((b as unknown as { error?: string }).error || 'Bundle fetch failed');
+        const b = await apiGetEnvironmentBundle(location, controller.signal);
         collectedSources.add(b.sources.weather);
         collectedSources.add(b.sources.airQuality);
         setWorkflowState((prev) => ({ ...prev, completedSteps: 1 }));
@@ -567,7 +565,7 @@ export function CopilotModule({
         );
         setWorkflowState((prev) => ({ ...prev, completedSteps: 2 }));
 
-        const copRes = await fetch('/api/copilot/chat', {
+        const copData = await apiCallAiEndpoint<Record<string, any>>('/api/copilot/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -581,27 +579,19 @@ export function CopilotModule({
             history: [],
           }),
         });
-        const copData = await copRes.json();
-        if (!copRes.ok) throw new Error(copData.error || 'Copilot briefing failed');
         (copData.sources ?? []).forEach((s: string) => collectedSources.add(s));
         findings.push(`## Step 3: NEXUS + VERITAS Synthesis (${copData.veritasAudit?.status?.toUpperCase() ?? 'AUDITED'})`, copData.answer);
       } else if (wf.id === 'city-benchmark') {
-        const res = await fetch('/api/compare', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            cities: [
-              location,
-              { id: 'del', name: 'New Delhi', country: 'India', lat: 28.6139, lon: 77.209 },
-              { id: 'tyo', name: 'Tokyo', country: 'Japan', lat: 35.6762, lon: 139.6503 },
-              { id: 'lon', name: 'London', country: 'United Kingdom', lat: 51.5072, lon: -0.1276 },
-              { id: 'rek', name: 'Reykjavik', country: 'Iceland', lat: 64.1466, lon: -21.9426 },
-            ].slice(0, 5),
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Multi-city compare failed');
+        const data = await apiCompareCities(
+          [
+            location,
+            { id: 'del', name: 'New Delhi', country: 'India', lat: 28.6139, lon: 77.209 },
+            { id: 'tyo', name: 'Tokyo', country: 'Japan', lat: 35.6762, lon: 139.6503 },
+            { id: 'lon', name: 'London', country: 'United Kingdom', lat: 51.5072, lon: -0.1276 },
+            { id: 'rek', name: 'Reykjavik', country: 'Iceland', lat: 64.1466, lon: -21.9426 },
+          ].slice(0, 5),
+          controller.signal
+        );
         const rows = (data.bundles ?? []) as EnvironmentBundle[];
         setWorkflowState((prev) => ({ ...prev, completedSteps: 1 }));
         rows.forEach((r) => {
@@ -620,22 +610,13 @@ export function CopilotModule({
         );
         setWorkflowState((prev) => ({ ...prev, completedSteps: 2 }));
       } else if (wf.id === 'data-quality-audit') {
-        const bRes = await fetch(
-          `/api/environment/bundle?lat=${location.lat}&lon=${location.lon}&name=${encodeURIComponent(location.name)}&country=${encodeURIComponent(location.country)}`,
-          { signal: controller.signal }
-        );
-        const b = (await bRes.json()) as EnvironmentBundle;
-        if (!bRes.ok) throw new Error('Bundle fetch failed');
+        const b = await apiGetEnvironmentBundle(location, controller.signal);
         const prov = buildProvenanceRecord(b);
         collectedSources.add(b.sources.weather);
         collectedSources.add(b.sources.airQuality);
         setWorkflowState((prev) => ({ ...prev, completedSteps: 1 }));
 
-        const nasaRes = await fetch(
-          `/api/research/datasets?lat=${location.lat}&lon=${location.lon}&name=${encodeURIComponent(location.name)}&country=${encodeURIComponent(location.country)}`,
-          { signal: controller.signal }
-        );
-        const nasa = await nasaRes.json();
+        const nasa = await apiGetResearchDatasets(location, controller.signal);
         setWorkflowState((prev) => ({ ...prev, completedSteps: 2 }));
         if (nasa?.nasaPower?.source) collectedSources.add(nasa.nasaPower.source);
 
@@ -650,14 +631,7 @@ export function CopilotModule({
           `- Inter-Dataset Delta: ${nasa?.openMeteoComparison?.tempDeltaC !== null && nasa?.openMeteoComparison?.tempDeltaC !== undefined ? `${nasa.openMeteoComparison.tempDeltaC}°C` : '—'}`
         );
       } else if (wf.id === 'historical-anomaly') {
-        const mlRes = await fetch('/api/ml/analyze', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({ location, windowDays: 30 }),
-        });
-        const ml = await mlRes.json();
-        if (!mlRes.ok) throw new Error(ml.error || 'ML pipeline failed');
+        const ml = await apiRunMlAnalysis(location, 30, controller.signal);
         collectedSources.add('Open-Meteo ERA5 Historical Archive');
         setWorkflowState((prev) => ({ ...prev, completedSteps: 2 }));
         const anomalies = (ml.anomalies ?? []).filter((a: { isAnomaly: boolean }) => a.isAnomaly);
@@ -670,35 +644,19 @@ export function CopilotModule({
           `Caveat: 30-day OLS slopes reflect short-term synoptic variability, not long-term climate normals.`
         );
       } else if (wf.id === 'comprehensive-research-report') {
-        const bundleRes = await fetch(
-          `/api/environment/bundle?lat=${location.lat}&lon=${location.lon}&name=${encodeURIComponent(location.name)}&country=${encodeURIComponent(location.country)}`,
-          { signal: controller.signal }
-        );
-        const b = (await bundleRes.json()) as EnvironmentBundle;
-        if (!bundleRes.ok) throw new Error((b as unknown as { error?: string }).error || 'Bundle fetch failed');
+        const b = await apiGetEnvironmentBundle(location, controller.signal);
         collectedSources.add(b.sources.weather);
         collectedSources.add(b.sources.airQuality);
         const prov = buildProvenanceRecord(b);
         setWorkflowState((prev) => ({ ...prev, completedSteps: 1 }));
 
-        const [mlRes, nasaRes] = await Promise.all([
-          fetch('/api/ml/analyze', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({ location, windowDays: 30 }),
-          }),
-          fetch(
-            `/api/research/datasets?lat=${location.lat}&lon=${location.lon}&name=${encodeURIComponent(location.name)}&country=${encodeURIComponent(location.country)}`,
-            { signal: controller.signal }
-          ),
+        const [ml, nasa] = await Promise.all([
+          apiRunMlAnalysis(location, 30, controller.signal),
+          apiGetResearchDatasets(location, controller.signal),
         ]);
-        const ml = await mlRes.json();
-        if (!mlRes.ok) throw new Error(ml.error || '30-day ML pipeline failed');
         collectedSources.add('Open-Meteo ERA5 Historical Archive');
         setWorkflowState((prev) => ({ ...prev, completedSteps: 2 }));
 
-        const nasa = await nasaRes.json();
         if (nasa?.nasaPower?.source) collectedSources.add(nasa.nasaPower.source);
         setWorkflowState((prev) => ({ ...prev, completedSteps: 3 }));
 
@@ -717,7 +675,7 @@ export function CopilotModule({
           ''
         );
 
-        const copRes = await fetch('/api/copilot/chat', {
+        const copData = await apiCallAiEndpoint<Record<string, any>>('/api/copilot/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -731,8 +689,6 @@ export function CopilotModule({
             history: [],
           }),
         });
-        const copData = await copRes.json();
-        if (!copRes.ok) throw new Error(copData.error || 'Executive synthesis failed');
         (copData.sources ?? []).forEach((s: string) => collectedSources.add(s));
         findings.push(
           `## Step 4: NEXUS + VERITAS Executive Dossier (${copData.veritasAudit?.status?.toUpperCase() ?? 'AUDITED'})`,

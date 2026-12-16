@@ -10,6 +10,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import type { GeoLocation, ModuleId } from '../../types/aethergrid';
+import { apiTestLiveEndpoint } from '../../lib/apiClient';
 import { AttributionLine, Panel, SectionHeader } from '../ui/Primitives';
 
 interface EndpointDoc {
@@ -220,19 +221,13 @@ export function DeveloperPlatformModule({
     setLiveResponse(null);
     try {
       const url = selected.buildLiveUrl(currentLocation);
-      const res = await fetch(url);
-      const text = await res.text();
-      try {
-        const parsed = JSON.parse(text);
-        const formatted = JSON.stringify(parsed, null, 2);
-        setLiveResponse(
-          formatted.length > 2400
-            ? `${formatted.slice(0, 2400)}\n... (truncated for preview, ${formatted.length} bytes total)`
-            : formatted
-        );
-      } catch {
-        setLiveResponse(text.slice(0, 1200));
-      }
+      const parsed = await apiTestLiveEndpoint(url, currentLocation);
+      const formatted = JSON.stringify(parsed, null, 2);
+      setLiveResponse(
+        formatted.length > 2400
+          ? `${formatted.slice(0, 2400)}\n... (truncated for preview, ${formatted.length} bytes total)`
+          : formatted
+      );
     } catch (err) {
       setLiveResponse(
         `Request failed: ${err instanceof Error ? err.message : 'Network error'}`

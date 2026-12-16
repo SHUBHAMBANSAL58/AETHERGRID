@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { GoogleGenAI } from '@google/genai';
 import { Box, ChevronDown, ChevronUp, Gamepad2, Globe, Loader2, Play, RotateCcw, Square, Upload } from 'lucide-react';
 import type { GeoLocation } from '../../types/aethergrid';
+import { apiCallAiEndpoint } from '../../lib/apiClient';
 import { ErrorBanner, Panel, SectionHeader } from '../ui/Primitives';
 
 interface GenieSessionHandle {
@@ -655,9 +656,9 @@ export function SpatialAndWorldStudio({
     setGenieError(null);
     setGenieStatus('connecting');
     try {
-      const res = await fetch('/api/ai/genie/session', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const data = await apiCallAiEndpoint<{ authToken: string; interactionId: string }>('/api/ai/genie/session', {
+        method: 'POST',
+      });
 
       const browserAi = new GoogleGenAI({
         apiKey: data.authToken,

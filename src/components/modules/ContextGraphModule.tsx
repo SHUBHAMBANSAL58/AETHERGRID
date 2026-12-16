@@ -29,6 +29,7 @@ import {
   type ContextNodeKind,
 } from '../../lib/contextGraph';
 import { triggerFileDownload } from '../../lib/exporters';
+import { apiGetResearchDatasets } from '../../lib/apiClient';
 import { AttributionLine, EmptyState, MetricTile, Panel, SectionHeader } from '../ui/Primitives';
 
 type NodeFilter = 'all' | 'warnings' | 'providers' | 'measurements';
@@ -159,13 +160,7 @@ export function ContextGraphModule({
     setValidatingNasa(true);
     setValidationError(null);
     try {
-      const res = await fetch(
-        `/api/research/datasets?lat=${bundle.location.lat}&lon=${bundle.location.lon}&name=${encodeURIComponent(
-          bundle.location.name
-        )}&country=${encodeURIComponent(bundle.location.country)}`
-      );
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: DatasetValidationResponse = await res.json();
+      const data = await apiGetResearchDatasets(bundle.location);
       setValidation(data);
       setSelectedNodeId('prov-nasa-power');
     } catch (err) {

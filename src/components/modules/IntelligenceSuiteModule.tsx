@@ -3,6 +3,7 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import { BookOpen, CheckCircle2, FileText, Loader2, Save, Scale, Sparkles, Upload } from 'lucide-react';
 import type { EnvironmentBundle, GeoLocation, StudioRecordItem } from '../../types/aethergrid';
 import { fetchStudioRecords, saveStudioRecordInCloud } from '../../lib/firebase';
+import { apiCallAiEndpoint } from '../../lib/apiClient';
 import { ErrorBanner, Panel, SectionHeader } from '../ui/Primitives';
 
 interface DecisionAnswerItem {
@@ -122,7 +123,7 @@ export function IntelligenceSuiteModule({
     setDecisionLoading(true);
     setDecisionError(null);
     try {
-      const res = await fetch('/api/ai/decisions', {
+      const data = await apiCallAiEndpoint<{ answers?: Record<string, Omit<DecisionAnswerItem, 'name'>> }>('/api/ai/decisions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -147,8 +148,6 @@ export function IntelligenceSuiteModule({
           ],
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       const answersMap = (data.answers ?? {}) as Record<string, Omit<DecisionAnswerItem, 'name'>>;
       const list: DecisionAnswerItem[] = Object.entries(answersMap).map(([name, val]) => ({
         name,
@@ -196,7 +195,7 @@ export function IntelligenceSuiteModule({
     setDocLoading(true);
     setDocError(null);
     try {
-      const res = await fetch('/api/ai/docs/analyze', {
+      const data = await apiCallAiEndpoint<{ analysis?: string }>('/api/ai/docs/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -206,8 +205,6 @@ export function IntelligenceSuiteModule({
           prompt: docPrompt,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setDocAnalysis(data.analysis || '');
     } catch (err) {
       setDocError(err instanceof Error ? err.message : 'Document analysis failed');
@@ -218,9 +215,12 @@ export function IntelligenceSuiteModule({
 
   const pollResearch = async (id: string) => {
     try {
-      const res = await fetch(`/api/ai/research/${encodeURIComponent(id)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const data = await apiCallAiEndpoint<{
+        status: string;
+        report?: string;
+        thoughts?: string[];
+        images?: string[];
+      }>(`/api/ai/research/${encodeURIComponent(id)}`);
       setResearchStatus(data.status);
       if (data.report) setResearchReport(data.report);
       if (Array.isArray(data.thoughts)) setResearchThoughts(data.thoughts);
@@ -244,13 +244,11 @@ export function IntelligenceSuiteModule({
     setResearchImages([]);
     setResearchStatus('starting');
     try {
-      const res = await fetch('/api/ai/research/start', {
+      const data = await apiCallAiEndpoint<{ interactionId: string; status?: string }>('/api/ai/research/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topic: researchTopic }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setResearchId(data.interactionId);
       setResearchStatus(data.status || 'in_progress');
       pollTimerRef.current = window.setTimeout(() => pollResearch(data.interactionId), 6000);

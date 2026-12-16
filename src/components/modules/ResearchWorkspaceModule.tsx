@@ -18,6 +18,7 @@ import {
 } from '../../lib/analytics';
 import { triggerFileDownload } from '../../lib/exporters';
 import { GLOBAL_MONITORING_CITIES } from '../globe/earthData';
+import { apiGetResearchDatasets } from '../../lib/apiClient';
 import { AttributionLine, EmptyState, ErrorBanner, MetricTile, Panel, SectionHeader } from '../ui/Primitives';
 
 const NOTES_STORAGE_KEY = 'aethergrid_research_notes';
@@ -85,13 +86,8 @@ export function ResearchWorkspaceModule({
     setValidating(true);
     setValidationError(null);
     try {
-      const url = `/api/research/datasets?lat=${bundle.location.lat}&lon=${bundle.location.lon}&name=${encodeURIComponent(bundle.location.name)}&country=${encodeURIComponent(bundle.location.country)}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-      setValidation(data as DatasetValidationResponse);
+      const data = await apiGetResearchDatasets(bundle.location);
+      setValidation(data);
     } catch (err) {
       setValidationError(err instanceof Error ? err.message : 'Unable to query NASA POWER cross-validation service');
     } finally {

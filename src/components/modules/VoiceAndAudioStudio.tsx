@@ -3,6 +3,7 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import { AudioLines, Languages, Loader2, Mic, MicOff, Music, Radio, Save, Send, Upload } from 'lucide-react';
 import type { GeoLocation } from '../../types/aethergrid';
 import { saveStudioRecordInCloud } from '../../lib/firebase';
+import { apiCallAiEndpoint } from '../../lib/apiClient';
 import { ErrorBanner, Panel, SectionHeader } from '../ui/Primitives';
 
 type LiveMode = 'voice' | 'translate' | 'transcribe';
@@ -316,13 +317,11 @@ export function VoiceAndAudioStudio({
     setFileTranscribeLoading(true);
     setFileTranscribeError(null);
     try {
-      const res = await fetch('/api/ai/transcribe', {
+      const data = await apiCallAiEndpoint<{ transcript?: string }>('/api/ai/transcribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ audioDataUrl: audioClipUrl, mimeType: audioMime }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setFileTranscript(data.transcript || '');
     } catch (err) {
       setFileTranscribeError(err instanceof Error ? err.message : 'Transcription failed');
@@ -336,7 +335,7 @@ export function VoiceAndAudioStudio({
     setMusicLoading(true);
     setMusicError(null);
     try {
-      const res = await fetch('/api/ai/music/generate', {
+      const data = await apiCallAiEndpoint<{ audioDataUrl: string; lyrics?: string | null }>('/api/ai/music/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -345,8 +344,6 @@ export function VoiceAndAudioStudio({
           referenceImage: musicRefImage,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setMusicResult({ audioDataUrl: data.audioDataUrl, lyrics: data.lyrics ?? null });
     } catch (err) {
       setMusicError(err instanceof Error ? err.message : 'Music generation failed');

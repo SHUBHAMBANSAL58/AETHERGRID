@@ -31,6 +31,7 @@ import {
   triggerFileDownload,
 } from '../../lib/exporters';
 import { GLOBAL_MONITORING_CITIES } from '../globe/earthData';
+import { apiCompareCities, apiGetHistory } from '../../lib/apiClient';
 import { AttributionLine, ErrorBanner, LoadingSkeleton, MetricTile, Panel, SectionHeader } from '../ui/Primitives';
 import {
   BarSeriesChart,
@@ -98,10 +99,7 @@ export function ClimateHistoryModule({
     setError(null);
     setIsPlaying(false);
     try {
-      const url = `/api/history?lat=${location.lat}&lon=${location.lon}&name=${encodeURIComponent(location.name)}&country=${encodeURIComponent(location.country)}&start=${start}&end=${end}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as HistoricalResponse;
+      const data = await apiGetHistory(location, start, end);
       onHistoryLoaded(data);
       setPlayIndex(Math.max(0, (data.days?.length ?? 1) - 1));
     } catch (err) {
@@ -706,13 +704,7 @@ export function CityIntelligenceModule({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/compare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cities }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      const json = await apiCompareCities(cities);
       onComparisonUpdated(json.bundles ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to compare cities');
