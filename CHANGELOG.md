@@ -22,6 +22,7 @@ All notable changes to **AETHERGRID** are documented in this file.
   - Expanded automated suite to **`131`** `npm test` unit/integration tests + **`4`** Sentinel simulation tests (`src/lib/benchmarkEvaluator.test.ts`, `server/benchmarkRunner.test.ts`).
 
 ### Fixed
+- Resolved `npm ERR! ERESOLVE` between `vite@^8.3.0` (`peerOptional esbuild: "^0.27.0 || ^0.28.0"`) and legacy `esbuild@^0.25.0` by upgrading `esbuild` to `^0.28.0` (aligning with `tsx` `~0.28.0`), regenerating `bun.lock`, and standardizing `.github/workflows/ci.yml` on `bun install --frozen-lockfile` with Node 22 and npm dry-run verification.
 - Eliminated zero-execution empty bar gap and improved light/dark contrast and mobile link wrapping inside `BenchmarkLabModule.tsx` following live headless Chromium (`playwright-cli`) inspection.
 - Prevented false-positive hallucination penalties on honest abstentions containing ISO timestamps or explicit attacker-directive refutations inside `src/lib/analytics.ts` and `src/lib/benchmarkEvaluator.ts`.
 

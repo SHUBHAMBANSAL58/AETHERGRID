@@ -22,22 +22,22 @@ Never store private keys in client-side `VITE_*` variables or commit `.env` to g
 
 ## 2. Local Development & Full-Stack Verification
 
-Requires **Node.js v22+** (used in CI and native TypeScript `node server.ts` execution).
+Requires **Node.js v22+** and **Bun v1.2+** (matching CI and `bun.lock`; `npm install` also resolves without `ERESOLVE` errors).
 
 ```bash
-npm install
+bun install --frozen-lockfile
 cp .env.example .env      # Populate GEMINI_API_KEY (and optional IRYS_API_ENDPOINT / IRYS_API_KEY)
-npm run dev               # Runs Express + Vite SPA + WebSocket gateway on http://localhost:3000
+bun run dev               # Runs Express + Vite SPA + WebSocket gateway on http://localhost:3000
 ```
 
 Before pushing or deploying, run the full verification pipeline (matching `.github/workflows/ci.yml`):
 
 ```bash
-npm run lint                               # TypeScript typecheck (tsc --noEmit)
-npm test                                   # Unit & integration suite (131 tests)
-npx tsx --test src/game/*.test.ts          # Orbital Aether Sentinel pure-logic tests (4 tests)
-npm run lint:rules                         # Firestore security rules lint
-npm run build                              # Production Vite build into dist/
+bun run lint                               # TypeScript typecheck (tsc --noEmit)
+bun run lint:rules                         # Firestore security rules lint
+bun run test                               # Unit & integration suite (131 tests)
+bunx tsx --test src/game/*.test.ts         # Orbital Aether Sentinel pure-logic tests (4 tests)
+bun run build                              # Production Vite build into dist/
 ```
 
 ---

@@ -50,22 +50,22 @@ AETHERGRID unites live Open-Meteo meteorological telemetry, CAMS US EPA air-qual
 
 ## Quick Start & Verification
 
-**Prerequisites:** Node.js `v22+` and `npm`.
+**Prerequisites:** **Node.js `v22+`** and **Bun `v1.2+`** (repository lockfile: `bun.lock`; `npm install` is also verified compatible with zero `ERESOLVE` conflicts).
 
 ```bash
-npm install
+bun install --frozen-lockfile              # Deterministic install matching CI & bun.lock (or: npm install)
 cp .env.example .env                       # Optional: GEMINI_API_KEY, IRYS_API_ENDPOINT, IRYS_API_KEY
-npm run dev                                # Express + Vite + WebSocket server on http://localhost:3000
+bun run dev                                # Express + Vite + WebSocket server on http://localhost:3000
 ```
 
 ### Automated Test, Benchmark & Security Suite
 ```bash
-npm run lint                               # TypeScript typecheck (tsc --noEmit)
-npm test                                   # Unit & integration suite (131 tests)
-npx tsx --test src/game/*.test.ts          # Orbital Aether Sentinel pure-logic tests (4 tests)
-npm run lint:rules                         # Audit Firestore rules (@firebase/eslint-plugin-security-rules)
-npx tsx scripts/run-benchmark.ts           # Re-run frozen aethergrid-eval-v1.0.0 experiment suite
-npm run build                              # Production Vite build (dist/)
+bun run lint                               # TypeScript typecheck (tsc --noEmit)
+bun run lint:rules                         # Audit Firestore rules (@firebase/eslint-plugin-security-rules)
+bun run test                               # Unit & integration suite (131 tests)
+bunx tsx --test src/game/*.test.ts         # Orbital Aether Sentinel pure-logic tests (4 tests)
+bunx tsx scripts/run-benchmark.ts --dry-run # Verify frozen aethergrid-eval-v1.0.0 harness without overwriting JSON
+bun run build                              # Production Vite build (dist/)
 ```
 
 ---

@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -19,23 +26,43 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Setup Bun (repository lockfile manager)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache Bun dependency store
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Verify dependency integrity & npm ERESOLVE compatibility
+        run: |
+          bun pm ls
+          npm install --dry-run --ignore-scripts --no-audit --no-fund
 
       - name: TypeScript typecheck
-        run: npm run lint
+        run: bun run lint
 
-      - name: Run server & analytics unit/integration tests
-        run: npm test
+      - name: ESLint & Firebase security rules audit
+        run: bun run lint:rules
 
-      - name: Run Sentinel game unit tests
-        run: npx tsx --test src/game/*.test.ts
+      - name: Run unit & integration tests
+        run: bun run test
 
-      - name: Audit Firebase security rules
-        run: npm run lint:rules
+      - name: Run Sentinel simulation pure-logic tests
+        run: bunx tsx --test src/game/*.test.ts
 
-      - name: Run offline deterministic benchmark baseline check
-        run: npx tsx scripts/run-benchmark.ts --dry-run
+      - name: Verify offline reproducible benchmark harness
+        run: |
+          echo "Note: Live Gemini/Irys API trials are skipped when server secrets are unset in CI."
+          bunx tsx scripts/run-benchmark.ts --dry-run
 
       - name: Production Vite build
-        run: npm run build
+        run: bun run build
