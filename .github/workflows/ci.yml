@@ -1,0 +1,41 @@
+name: AETHERGRID Verification & Build CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Run server & analytics unit/integration tests
+        run: npm test
+
+      - name: Run Sentinel game unit tests
+        run: npx tsx --test src/game/*.test.ts
+
+      - name: Audit Firebase security rules
+        run: npm run lint:rules
+
+      - name: Run offline deterministic benchmark baseline check
+        run: npx tsx scripts/run-benchmark.ts --dry-run
+
+      - name: Production Vite build
+        run: npm run build

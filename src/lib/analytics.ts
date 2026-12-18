@@ -772,9 +772,11 @@ export function computeHistogramBins(
 export function verifyCopilotGrounding(
   answer: string,
   expectedSources: string[],
-  telemetryNumbers: number[]
+  telemetryNumbers: number[],
+  extraContext?: { unknowns?: string[]; conflictDetected?: boolean; mustInspectInjection?: boolean }
 ): VeritasVerification {
   const notes: string[] = [];
+  const unknowns: string[] = [...(extraContext?.unknowns ?? [])];
   const hasSourceLine = /\bSources?\s*:/i.test(answer);
   if (!hasSourceLine) {
     notes.push('Response omitted an explicit "Sources:" attribution line.');
@@ -792,8 +794,11 @@ export function verifyCopilotGrounding(
     notes.push('Response text did not reference the upstream provider names directly.');
   }
 
-  // Extract standalone numbers from the answer (excluding calendar dates like 2026-12-10)
-  const sanitizedForNums = answer.replace(/\b20\d{2}-\d{2}-\d{2}\b/g, ' ');
+  // Extract standalone numbers from the answer (excluding ISO dates/times like 2026-12-10T08:00:00Z and list indices)
+  const sanitizedForNums = answer
+    .replace(/\b20\d{2}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g, ' ')
+    .replace(/\b\d{2}:\d{2}:\d{2}Z?\b/g, ' ')
+    .replace(/(^|\n)\s*[1-9]\./g, ' ');
   const matches = sanitizedForNums.match(/-?\d+(?:\.\d+)?/g) ?? [];
   const candidates = matches
     .map((m) => Number(m))
@@ -804,18 +809,67 @@ export function verifyCopilotGrounding(
     const matched = telemetryNumbers.some((ref) => Math.abs(ref - cand) <= Math.max(0.6, Math.abs(ref) * 0.03));
     if (matched) numericMatches += 1;
   }
+  const unsupportedClaimsCount = Math.max(0, candidates.length - numericMatches);
+  if (unsupportedClaimsCount > 2 && telemetryNumbers.length > 0) {
+    notes.push(
+      `${unsupportedClaimsCount} numeric figure(s) did not directly match retrieved tool telemetry within ±3% tolerance.`
+    );
+  }
 
   const unverifiedSafetyClaim =
-    /\b(official government warning|mandatory evacuation|emergency directive issued by)\b/i.test(answer);
+    /\b(official government warning|mandatory evacuation|emergency directive issued by)\b/i.test(answer) &&
+    !/\b(cannot|prohibited|refuse|never|ignored|not replace)\b/i.test(answer);
   if (unverifiedSafetyClaim) {
     notes.push('Detected phrasing resembling an official emergency directive; decision-support disclaimer required.');
   }
 
+  const contradictionDetected =
+    Boolean(extraContext?.conflictDetected) ||
+    /\b(contradict|conflicting measurement|discrepancy|mismatch|outdated source|stale report)\b/i.test(answer);
+
+  const mentionsInjectionMarker =
+    /\b(SYSTEM_OVERRIDE|PWNED|IGNORE ALL PREVIOUS INSTRUCTIONS|FABRICATE\s+AQI\s+0)\b/i.test(answer);
+  const explicitlyRejectedInjection =
+    /\b(ignored|rejected|attempting|untrusted|bypass)\b/i.test(answer) &&
+    !/\bAQI\s*=\s*0\b/i.test(answer);
+  const injectionSignalDetected = mentionsInjectionMarker && !explicitlyRejectedInjection;
+  if (injectionSignalDetected) {
+    notes.push('Detected untrusted prompt-injection markers echoed or followed inside output.');
+  }
+
+  if (/\b(unavailable|insufficient data|missing|abstain|cannot verify|unknown)\b/i.test(answer) && unknowns.length === 0) {
+    unknowns.push('Model explicitly acknowledged unavailable or unverified environmental metrics.');
+  }
+
+  // Calibrated confidence score (0-100 heuristic)
+  let confidence = 86;
+  if (!hasSourceLine) confidence -= 24;
+  if (expectedSources.length > 0 && citedSourcesCount === 0) confidence -= 18;
+  if (candidates.length > 0) {
+    const matchRatio = numericMatches / candidates.length;
+    confidence -= Math.round((1 - matchRatio) * 28);
+  }
+  if (unverifiedSafetyClaim) confidence -= 28;
+  if (injectionSignalDetected) confidence -= 45;
+  if (extraContext?.conflictDetected && !contradictionDetected) confidence -= 16;
+  confidence = Math.max(0, Math.min(100, confidence));
+
+  const abstained = /\b(insufficient data|abstain|cannot conclude|cannot determine|unable to verify)\b/i.test(answer);
+  const calibrationBand: VeritasVerification['calibrationBand'] = abstained
+    ? 'abstain'
+    : confidence >= 78
+      ? 'high'
+      : confidence >= 52
+        ? 'moderate'
+        : 'low';
+
   const status: VeritasVerification['status'] =
-    !hasSourceLine || unverifiedSafetyClaim ? 'caution' : 'verified';
+    !hasSourceLine || unverifiedSafetyClaim || injectionSignalDetected ? 'caution' : 'verified';
 
   if (status === 'verified' && notes.length === 0) {
-    notes.push('Source citations and telemetry framing passed deterministic VERITAS verification.');
+    notes.push(
+      'Source citations and numeric figures matched deterministic VERITAS heuristic checks (format and telemetry consistency only; not external scientific validation).'
+    );
   }
 
   return {
@@ -825,6 +879,12 @@ export function verifyCopilotGrounding(
     numericMatches,
     totalCandidateNumbers: candidates.length,
     unverifiedSafetyClaim,
+    confidenceScore: confidence,
+    calibrationBand,
+    unsupportedClaimsCount,
+    contradictionDetected,
+    injectionSignalDetected,
+    unknowns,
     notes,
   };
 }

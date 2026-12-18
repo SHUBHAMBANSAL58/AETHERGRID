@@ -284,90 +284,55 @@ export async function searchLocations(query: string): Promise<{ results: GeoLoca
   }
 }
 
-function buildFallbackBundle(location: GeoLocation, reason: string): EnvironmentBundle {
-  const now = new Date();
-  const nowIso = now.toISOString();
-  const latFactor = Math.cos((location.lat * Math.PI) / 180);
-  const baseTemp = Number((12 + latFactor * 16).toFixed(1));
-  const baseAqi = Math.round(35 + Math.abs(Math.sin(location.lon * 0.1)) * 75);
-  const aqiInfo = classifyUSAqi(baseAqi);
+function buildEmptyAirQuality(fetchedAt: string, reason: string): AirQualityMetrics {
+  return {
+    time: fetchedAt,
+    usAqi: null,
+    aqiCategory: 'Unavailable',
+    aqiAdvisory: reason,
+    aqiScale: 'US EPA AQI (0-500)',
+    pm25: null,
+    pm10: null,
+    no2: null,
+    o3: null,
+    so2: null,
+    co: null,
+    hourly: [],
+    source: 'Open-Meteo Air Quality API (Unavailable)',
+  };
+}
+
+function buildFallbackBundle(
+  location: GeoLocation,
+  reason: string,
+  airQualityOverride?: AirQualityMetrics
+): EnvironmentBundle {
+  const nowIso = new Date().toISOString();
 
   const current: CurrentWeather = {
     time: nowIso,
-    temperatureC: baseTemp,
-    apparentTemperatureC: Number((baseTemp + 1.2).toFixed(1)),
-    humidityPct: 58,
-    windSpeedKmh: 13.4,
-    windDirectionDeg: 245,
-    windGustsKmh: 21.0,
-    pressureHpa: 1014.2,
-    precipitationMm: 0,
-    cloudCoverPct: 28,
-    visibilityMeters: 10000,
-    uvIndex: 4.5,
-    weatherCode: 2,
-    weatherLabel: 'Partly cloudy',
-    isDay: true,
-    source: 'Degraded Offline Snapshot (Live Weather API unreachable)',
+    temperatureC: null,
+    apparentTemperatureC: null,
+    humidityPct: null,
+    windSpeedKmh: null,
+    windDirectionDeg: null,
+    windGustsKmh: null,
+    pressureHpa: null,
+    precipitationMm: null,
+    cloudCoverPct: null,
+    visibilityMeters: null,
+    uvIndex: null,
+    weatherCode: null,
+    weatherLabel: 'Unavailable',
+    isDay: null,
+    source: 'Open-Meteo Weather Forecast API (Unavailable)',
   };
 
-  const hourly: HourlyForecastPoint[] = Array.from({ length: 24 }, (_, idx) => {
-    const t = new Date(now.getTime() + idx * 3600_000).toISOString().slice(0, 16);
-    const wave = Math.sin(((idx - 6) / 24) * Math.PI * 2) * 3.8;
-    return {
-      time: t,
-      temperatureC: Number((baseTemp + wave).toFixed(1)),
-      apparentTemperatureC: Number((baseTemp + wave + 0.8).toFixed(1)),
-      humidityPct: Math.round(58 - wave * 2.5),
-      precipitationProbPct: 12,
-      precipitationMm: 0,
-      windSpeedKmh: Number((12 + Math.abs(wave)).toFixed(1)),
-      windDirectionDeg: 245,
-      pressureHpa: 1014,
-      cloudCoverPct: 30,
-      weatherCode: 2,
-    };
-  });
-
-  const daily: DailyForecastPoint[] = Array.from({ length: 7 }, (_, idx) => {
-    const d = new Date(now.getTime() + idx * 86400_000).toISOString().slice(0, 10);
-    return {
-      date: d,
-      weatherCode: 2,
-      weatherLabel: 'Partly cloudy',
-      tempMaxC: Number((baseTemp + 4.5).toFixed(1)),
-      tempMinC: Number((baseTemp - 4.2).toFixed(1)),
-      precipitationSumMm: idx % 3 === 0 ? 2.4 : 0,
-      precipitationProbMaxPct: idx % 3 === 0 ? 35 : 10,
-      windSpeedMaxKmh: 21.5,
-      uvIndexMax: 5.5,
-      sunrise: `${d}T06:25`,
-      sunset: `${d}T17:55`,
-    };
-  });
-
-  const airQuality: AirQualityMetrics = {
-    time: nowIso,
-    usAqi: baseAqi,
-    aqiCategory: aqiInfo.category,
-    aqiAdvisory: aqiInfo.advisory,
-    aqiScale: 'US EPA AQI (0-500)',
-    pm25: Number((baseAqi * 0.34).toFixed(1)),
-    pm10: Number((baseAqi * 0.56).toFixed(1)),
-    no2: 24.0,
-    o3: 52.0,
-    so2: 7.5,
-    co: 410,
-    hourly: hourly.map((h) => ({
-      time: h.time,
-      usAqi: baseAqi,
-      pm25: Number((baseAqi * 0.34).toFixed(1)),
-      pm10: Number((baseAqi * 0.56).toFixed(1)),
-      no2: 24,
-      o3: 52,
-    })),
-    source: 'Degraded Offline Snapshot (Live AQI API unreachable)',
-  };
+  const hourly: HourlyForecastPoint[] = [];
+  const daily: DailyForecastPoint[] = [];
+  const airQuality =
+    airQualityOverride ??
+    buildEmptyAirQuality(nowIso, 'Air-quality upstream service is currently unreachable.');
 
   return {
     location,
@@ -385,6 +350,36 @@ function buildFallbackBundle(location: GeoLocation, reason: string): Environment
       airQuality: airQuality.source,
       geocoding: 'Local Coordinate Input',
     },
+  };
+}
+
+function parseAirQualityPayload(aq: any, fetchedAt: string): AirQualityMetrics {
+  const aqCurr = aq.current ?? {};
+  const aqHourly = aq.hourly ?? {};
+  const usAqi = toNumOrNull(aqCurr.us_aqi);
+  const aqiMeta = classifyUSAqi(usAqi);
+  const aqTimes: string[] = aqHourly.time ?? [];
+  return {
+    time: aqCurr.time || fetchedAt,
+    usAqi,
+    aqiCategory: aqiMeta.category,
+    aqiAdvisory: aqiMeta.advisory,
+    aqiScale: 'US EPA AQI (0-500)',
+    pm25: toNumOrNull(aqCurr.pm2_5),
+    pm10: toNumOrNull(aqCurr.pm10),
+    no2: toNumOrNull(aqCurr.nitrogen_dioxide),
+    o3: toNumOrNull(aqCurr.ozone),
+    so2: toNumOrNull(aqCurr.sulphur_dioxide),
+    co: toNumOrNull(aqCurr.carbon_monoxide),
+    hourly: aqTimes.slice(0, 48).map((t, idx) => ({
+      time: t,
+      usAqi: toNumOrNull(aqHourly.us_aqi?.[idx]),
+      pm25: toNumOrNull(aqHourly.pm2_5?.[idx]),
+      pm10: toNumOrNull(aqHourly.pm10?.[idx]),
+      no2: toNumOrNull(aqHourly.nitrogen_dioxide?.[idx]),
+      o3: toNumOrNull(aqHourly.ozone?.[idx]),
+    })),
+    source: 'Open-Meteo Air Quality API',
   };
 }
 
@@ -408,12 +403,21 @@ export async function fetchEnvironmentBundle(location: GeoLocation): Promise<Env
     fetchJsonWithRetry<any>('open_meteo_air_quality', aqUrl, `aq:${lat}:${lon}`),
   ]);
 
+  const fetchedAt = new Date().toISOString();
+  const parsedAirQuality =
+    aqRes.status === 'fulfilled'
+      ? parseAirQualityPayload(aqRes.value.data, fetchedAt)
+      : buildEmptyAirQuality(fetchedAt, 'Air-quality upstream service is currently unreachable.');
+
   if (weatherRes.status === 'rejected') {
-    return buildFallbackBundle(location, `Weather upstream unavailable: ${weatherRes.reason}`);
+    return buildFallbackBundle(
+      location,
+      `Weather upstream unavailable: ${weatherRes.reason instanceof Error ? weatherRes.reason.message : String(weatherRes.reason)}`,
+      parsedAirQuality
+    );
   }
 
   const wx = weatherRes.value.data;
-  const fetchedAt = new Date().toISOString();
   const cachedAtMs = Date.parse(weatherRes.value.cachedAt);
   const freshnessMin = Math.max(0, Math.round((Date.now() - cachedAtMs) / 60000));
 
@@ -476,53 +480,7 @@ export async function fetchEnvironmentBundle(location: GeoLocation): Promise<Env
     };
   });
 
-  let airQuality: AirQualityMetrics;
-  if (aqRes.status === 'fulfilled') {
-    const aq = aqRes.value.data;
-    const aqCurr = aq.current ?? {};
-    const aqHourly = aq.hourly ?? {};
-    const usAqi = toNumOrNull(aqCurr.us_aqi);
-    const aqiMeta = classifyUSAqi(usAqi);
-    const aqTimes: string[] = aqHourly.time ?? [];
-    airQuality = {
-      time: aqCurr.time || fetchedAt,
-      usAqi,
-      aqiCategory: aqiMeta.category,
-      aqiAdvisory: aqiMeta.advisory,
-      aqiScale: 'US EPA AQI (0-500)',
-      pm25: toNumOrNull(aqCurr.pm2_5),
-      pm10: toNumOrNull(aqCurr.pm10),
-      no2: toNumOrNull(aqCurr.nitrogen_dioxide),
-      o3: toNumOrNull(aqCurr.ozone),
-      so2: toNumOrNull(aqCurr.sulphur_dioxide),
-      co: toNumOrNull(aqCurr.carbon_monoxide),
-      hourly: aqTimes.slice(0, 48).map((t, idx) => ({
-        time: t,
-        usAqi: toNumOrNull(aqHourly.us_aqi?.[idx]),
-        pm25: toNumOrNull(aqHourly.pm2_5?.[idx]),
-        pm10: toNumOrNull(aqHourly.pm10?.[idx]),
-        no2: toNumOrNull(aqHourly.nitrogen_dioxide?.[idx]),
-        o3: toNumOrNull(aqHourly.ozone?.[idx]),
-      })),
-      source: 'Open-Meteo Air Quality API',
-    };
-  } else {
-    airQuality = {
-      time: fetchedAt,
-      usAqi: null,
-      aqiCategory: 'Unavailable',
-      aqiAdvisory: 'Air-quality upstream service is currently unreachable.',
-      aqiScale: 'US EPA AQI (0-500)',
-      pm25: null,
-      pm10: null,
-      no2: null,
-      o3: null,
-      so2: null,
-      co: null,
-      hourly: [],
-      source: 'Open-Meteo Air Quality API (Unavailable)',
-    };
-  }
+  const airQuality = parsedAirQuality;
 
   const enrichedLocation: GeoLocation = {
     ...location,

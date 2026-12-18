@@ -32,7 +32,9 @@ import {
   Moon,
   Network,
   RefreshCw,
+  Scale,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Sun,
   TrendingUp,
@@ -91,6 +93,8 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Analysis & Decision',
     items: [
+      { id: 'decision-intelligence', label: 'Decision Intelligence', icon: ShieldCheck },
+      { id: 'benchmark-lab', label: 'Irys & Eval Lab', icon: Scale },
       { id: 'risk-center', label: 'Environmental Risk', icon: ShieldAlert },
       { id: 'climate-history', label: 'Climate & History', icon: History },
       { id: 'city-intelligence', label: 'City Intelligence', icon: GitCompare },

@@ -20,8 +20,11 @@ import {
   Play,
   Radio,
   RotateCcw,
+  Scale,
+  ShieldCheck,
   SlidersHorizontal,
   Volume2,
+  X,
 } from 'lucide-react';
 import type {
   AlertNotificationItem,
@@ -357,6 +360,13 @@ export function CommandCenter({
   const [playingTimeline, setPlayingTimeline] = useState(false);
   const [tempChartMode, setTempChartMode] = useState<'recharts' | 'dual'>('recharts');
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [quickStartDismissed, setQuickStartDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aethergrid_quickstart_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const maxHour = Math.max(0, Math.min(47, bundle.hourly.length - 1));
 
@@ -498,6 +508,7 @@ export function CommandCenter({
     { label: 'Analyze', module: 'ml-lab' },
     { label: 'Interpret', module: 'copilot' },
     { label: 'Verify', module: 'research-workspace' },
+    { label: 'Decide (EDRG)', module: 'decision-intelligence' },
     { label: 'Present', module: 'reports' },
   ];
 
@@ -626,6 +637,14 @@ export function CommandCenter({
                 >
                   <Globe className="w-3.5 h-3.5" />
                   3D Planetary Explorer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('decision-intelligence')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-cyan-500/45 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 transition-colors whitespace-nowrap"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-cyan-500" />
+                  Decision &amp; EDRG
                 </button>
                 <button
                   type="button"
@@ -820,6 +839,48 @@ export function CommandCenter({
           </div>
         </Panel>
       </motion.section>
+
+      {!quickStartDismissed && (
+        <Panel surface={1} className="!py-3 !px-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-slate-300">
+            <span className="font-mono font-semibold text-cyan-600 dark:text-cyan-400">Observatory Guide:</span>
+            <span>Search any global city (⌘K), inspect</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('decision-intelligence')}
+              className="font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+            >
+              10-Stage Decision &amp; EDRG
+            </button>
+            <span>or benchmark</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('benchmark-lab')}
+              className="inline-flex items-center gap-1 font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+            >
+              <Scale className="w-3 h-3" />
+              Irys vs. Gemini Evals
+            </button>
+            <span className="text-slate-400">· Press ? for shortcuts</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss observatory guide"
+            onClick={() => {
+              setQuickStartDismissed(true);
+              try {
+                localStorage.setItem('aethergrid_quickstart_dismissed', '1');
+              } catch {
+                // ignore storage failures
+              }
+            }}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border ag-hairline text-[11px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+          >
+            <X className="w-3 h-3" />
+            Dismiss
+          </button>
+        </Panel>
+      )}
 
       {customizing && (
         <Panel surface={3} className="!p-0 overflow-hidden">

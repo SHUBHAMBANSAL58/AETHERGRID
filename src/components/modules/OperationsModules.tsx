@@ -705,6 +705,7 @@ export function DataSourcesAndAdminModule({ mode }: { mode: 'sources' | 'admin' 
   const [providers, setProviders] = useState<ProviderHealthRecord[]>([]);
   const [cacheInfo, setCacheInfo] = useState<{ entries: number; ttlSeconds: number } | null>(null);
   const [geminiReady, setGeminiReady] = useState<boolean | null>(null);
+  const [runtimeMode, setRuntimeMode] = useState<'backend' | 'static-client' | null>(null);
   const [lastCheckedIso, setLastCheckedIso] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -717,6 +718,7 @@ export function DataSourcesAndAdminModule({ mode }: { mode: 'sources' | 'admin' 
       setProviders(data.providers ?? []);
       setCacheInfo(data.cache ?? null);
       setGeminiReady(Boolean(data.geminiConfigured));
+      setRuntimeMode(data.runtimeMode ?? 'backend');
       setLastCheckedIso(data.timestamp ?? new Date().toISOString());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to fetch provider telemetry');
@@ -788,7 +790,9 @@ export function DataSourcesAndAdminModule({ mode }: { mode: 'sources' | 'admin' 
               </div>
             </Panel>
             <Panel>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Server Cache Hit Rate</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {runtimeMode === 'static-client' ? 'Browser Cache Hit Rate' : 'Server Cache Hit Rate'}
+              </div>
               <div className="text-2xl font-mono font-semibold tabular-nums mt-1 text-cyan-600 dark:text-cyan-400">
                 {healthSummary.cacheHitRatePct !== null ? `${healthSummary.cacheHitRatePct}%` : 'Warming'}
               </div>
@@ -797,11 +801,21 @@ export function DataSourcesAndAdminModule({ mode }: { mode: 'sources' | 'admin' 
               </div>
             </Panel>
             <Panel>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Gemini Copilot Backend</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Gemini Copilot Runtime</div>
               <div className="text-2xl font-mono font-semibold mt-1">
-                {geminiReady === null ? '—' : geminiReady ? 'Configured' : 'Key Missing'}
+                {runtimeMode === 'static-client'
+                  ? 'Static Mode'
+                  : geminiReady === null
+                    ? '—'
+                    : geminiReady
+                      ? 'Configured'
+                      : 'Key Missing'}
               </div>
-              <div className="text-xs text-slate-500 mt-1">Server proxy /api/copilot/chat</div>
+              <div className="text-xs text-slate-500 mt-1">
+                {runtimeMode === 'static-client'
+                  ? 'Direct Open-Meteo & NASA POWER active'
+                  : 'Server proxy /api/copilot/chat'}
+              </div>
             </Panel>
           </div>
 

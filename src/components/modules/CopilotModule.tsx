@@ -44,6 +44,7 @@ import type {
   GeoLocation,
   GroundingCitation,
   ModuleId,
+  NexusOrchestrationTelemetry,
   ResearchNote,
   TempUnit,
   UserRolePreset,
@@ -79,6 +80,7 @@ interface ChatMessage {
   agentSteps?: AgentStep[];
   agentsInvoked?: AgentRoutingProfile[];
   veritasAudit?: VeritasVerification;
+  orchestrationTelemetry?: NexusOrchestrationTelemetry;
   groundingCitations?: GroundingCitation[];
   latencyMs?: number;
   model?: string;
@@ -148,7 +150,7 @@ export function CopilotModule({
     {
       id: 'welcome',
       role: 'assistant',
-      content: `AETHERGRID NEXUS Copilot is ready for ${location.name}, ${location.country} (${rolePreset} lens), coordinating 19 specialist agents (NEXUS, ORBIT, ATMOS, AERIS, ATLAS, CHRONOS, PREDICT, SENTINEL, INSIGHT, HELIOS, TERRA, VECTOR, SYNAPSE, SPECTRA, ARCHIVIST, NAVIGATOR, OBSERVER, SYNTHESIS, VERITAS) over verified station tools.`,
+      content: `AETHERGRID NEXUS Copilot is ready for ${location.name}, ${location.country} (${rolePreset} lens). NEXUS routes specialist role guidance across 19 domain profiles over 5 live station tools, with VERITAS running deterministic source-attribution and numeric-match checks.`,
       sources: ['Open-Meteo Forecast API', 'Open-Meteo Air Quality API'],
       timestamp: new Date().toISOString(),
     },
@@ -500,6 +502,7 @@ export function CopilotModule({
           agentSteps: data.agentSteps ?? [],
           agentsInvoked: data.agentsInvoked ?? [],
           veritasAudit: data.veritasAudit,
+          orchestrationTelemetry: data.orchestrationTelemetry,
           groundingCitations: data.groundingCitations ?? [],
           latencyMs: typeof data.latencyMs === 'number' ? data.latencyMs : undefined,
           model: data.model,
@@ -722,9 +725,9 @@ export function CopilotModule({
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="Multi-Agent AI Observatory"
+        eyebrow="Role-Routed Gemini Observatory"
         title={`AI Environmental Copilot — ${location.name}`}
-        subtitle="19 specialist planetary agents coordinated by NEXUS with deterministic VERITAS evidence auditing"
+        subtitle="19 specialist domain profiles routed deterministically by NEXUS over 5 live station tools, audited by VERITAS heuristic checks"
         action={
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border ag-hairline p-0.5 text-xs ag-surface-1">
@@ -1030,7 +1033,7 @@ export function CopilotModule({
               VERITAS Grounding Policy
             </div>
             <p className="leading-relaxed">
-              Every response is routed by NEXUS to specialized planetary agents and audited by deterministic VERITAS checks for source citations and telemetry alignment.
+              NEXUS selects specialist domain prompt guidance from query keywords and invokes verified station tools; VERITAS then runs deterministic heuristic checks on source citations and numeric alignment (consistency check only, not peer-reviewed scientific validation).
             </p>
           </Panel>
 
@@ -1167,7 +1170,12 @@ export function CopilotModule({
                         }`}
                       >
                         <ShieldCheck className="w-3 h-3" />
-                        VERITAS {msg.veritasAudit.status.toUpperCase()} ({msg.veritasAudit.numericMatches}/{msg.veritasAudit.totalCandidateNumbers} nums)
+                        VERITAS {msg.veritasAudit.status.toUpperCase()} · {msg.veritasAudit.confidenceScore ?? 0}% ({msg.veritasAudit.calibrationBand ?? 'moderate'}) · {msg.veritasAudit.numericMatches}/{msg.veritasAudit.totalCandidateNumbers} nums
+                      </span>
+                    )}
+                    {msg.orchestrationTelemetry?.degradedToFallback && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                        NEXUS FALLBACK
                       </span>
                     )}
                   </div>
@@ -1202,6 +1210,16 @@ export function CopilotModule({
                             <span className="text-teal-600 dark:text-teal-400">{s.step}:</span> {s.detail}
                           </div>
                         ))}
+                        {msg.orchestrationTelemetry && (
+                          <div className="pt-1 border-t ag-hairline text-slate-500 dark:text-slate-400">
+                            NEXUS Telemetry: {msg.orchestrationTelemetry.correlationId} · Digest {msg.orchestrationTelemetry.sharedStateDigest} · Retries {msg.orchestrationTelemetry.retryCount} · Conflicts audited {msg.orchestrationTelemetry.conflictResolutions.length}
+                          </div>
+                        )}
+                        {msg.veritasAudit?.unknowns && msg.veritasAudit.unknowns.length > 0 && (
+                          <div className="pt-1 border-t ag-hairline text-amber-600 dark:text-amber-300">
+                            Explicit Unknowns: {msg.veritasAudit.unknowns.join(' ')}
+                          </div>
+                        )}
                         {msg.veritasAudit && msg.veritasAudit.notes.length > 0 && (
                           <div className="pt-1 border-t ag-hairline text-slate-500 dark:text-slate-400">
                             VERITAS Audit: {msg.veritasAudit.notes.join(' ')}
@@ -1254,6 +1272,14 @@ export function CopilotModule({
             {onNavigate && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-[11px]">
                 <span className="text-slate-500 dark:text-slate-400">Cross-check in:</span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('decision-intelligence')}
+                  className="font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+                >
+                  Decision &amp; EDRG
+                </button>
+                <span aria-hidden="true" className="text-slate-400">·</span>
                 <button
                   type="button"
                   onClick={() => onNavigate('risk-center')}

@@ -9,40 +9,46 @@ This guide explains how **AETHERGRID** works end-to-end so you can confidently r
 ```text
 /
 ├── index.html                    # HTML entry point, SVG favicon, font imports, SEO/OG/JSON-LD metadata
-├── server.ts                     # Express server on port 3000 (trust proxy, security headers, API routes, JSON errors, SPA)
+├── server.ts                     # Express server on port 3000 (trust proxy, security headers, API + benchmark routes, SPA)
 ├── server/
 │   ├── providers.ts              # Open-Meteo & NASA POWER adapters, bounded TTL cache (300 max), ML runner
-│   ├── copilot.ts                # Server-side 19-agent NEXUS + VERITAS Copilot, boundary-isolated prompts & 5 tools
+│   ├── copilot.ts                # 19-agent NEXUS + VERITAS Copilot, conflict detection, digest, 22s timeout fallback
+│   ├── irysLongContext.ts        # Fail-closed server adapter for waitlist-gated Irys Long-Context API (SSRF + redaction)
+│   ├── benchmarkRunner.ts        # Reproducible experiment runner saving docs/benchmarks/latest-benchmark-results.json
+│   ├── benchmarkRunner.test.ts   # SSRF, fail-closed Irys, conflict detection & runner integration tests
 │   ├── aiStudios.ts              # 10 /api/ai/* routes with MIME/byte caps & high-cost AI rate limits
 │   ├── geminiClients.ts          # Shared server-side @google/genai clients + secret-redacting error normalizer
 │   ├── liveWs.ts                 # Bidirectional WebSocket bridge (/api/live-ws, Origin CSWSH check, 2 MB frame limit)
-│   ├── security.ts               # Coordinate bounds, URL/ID/MIME validators, redaction, sliding-window rate limiter
+│   ├── security.ts               # Coordinate bounds, URL/SSRF/ID/MIME validators, prompt sanitization, rate limiter
 │   └── security.test.ts          # Backend security, validation, and prompt-isolation unit tests
+├── scripts/
+│   └── run-benchmark.ts          # CLI runner for aethergrid-eval-v1.0.0 (--dry-run supported for CI)
 ├── src/
-│   ├── App.tsx                   # Top-level app state, Firebase Auth listener, code-split 25-module router
-│   ├── types/aethergrid.ts       # Shared TypeScript interfaces for weather, AQI, risk, ML, agents, alerts
+│   ├── App.tsx                   # Top-level app state, Firebase Auth listener, code-split 27-module router
+│   ├── types/aethergrid.ts       # Shared TypeScript interfaces for telemetry, EDRG, VERITAS, NEXUS & benchmarks
 │   ├── lib/
-│   │   ├── analytics.ts          # Pure math: WMO codes, US EPA AQI, risk scoring, wind rose, heat grid, ML
-│   │   ├── analytics.test.ts     # Pure-logic unit tests (node:test)
-│   │   ├── agentRegistry.ts      # 19-agent NEXUS directory & 5 research workflow definitions
+│   │   ├── providersCore.ts      # Isomorphic Open-Meteo / ERA5 / NASA POWER adapters with strict null fallbacks
+│   │   ├── decisionIntelligence.ts # 10-stage pipeline, Proposed EDRG 6-dim scorer & SHA-256 Irys provenance manifest
+│   │   ├── benchmarkCorpus.ts    # Frozen 12-case corpus across dev / val / test held-out partitions
+│   │   ├── benchmarkEvaluator.ts # CI95 stats, deterministic regex baseline & hallucination/injection grader
+│   │   ├── analytics.ts          # WMO codes, US EPA AQI, risk scoring, wind rose, ML regressions, calibrated VERITAS
+│   │   ├── agentRegistry.ts      # 19-agent NEXUS directory & research workflow definitions
 │   │   ├── motion.ts             # Centralized Framer Motion tokens synced to graphics quality & reduced motion
 │   │   ├── firebase.ts           # Firebase Auth & Firestore CRUD helpers (owner-scoped)
-│   │   ├── exporters.ts          # CSV (formula-safe) & JSON environmental bundle export builders
-│   │   ├── pdfExporter.ts        # Multi-page jsPDF Executive Assessment dossier generator
-│   │   └── studioUtils.ts        # Multimodal cosine similarity & studio helper utilities
+│   │   ├── exporters.ts          # CSV (formula-safe), JSON & Markdown report exporters
+│   │   └── pdfExporter.ts        # Multi-page jsPDF Executive Assessment dossier generator
 │   └── components/
 │       ├── backgrounds/          # AtmosphericBackdrop + cosmicEngine presets + visibility-aware rAF
-│       ├── shell/                # AppShell sidebar/topbar, CommandPalette + LocationSearch
-│       ├── globe/                # Three.js 3D Earth (PlanetSurfaceShader, CloudShader, OrbitalPathShader) + 2D SVG map
-│       ├── charts/               # Interactive SVG DualLine, WindRose, HourlyHeatmap, Scatter, Histogram & Recharts
+│       ├── shell/                # AppShell sidebar/topbar (27 modules), CommandPalette + LocationSearch
+│       ├── globe/                # Three.js 3D Earth (GLSL shaders) + accessible 2D SVG map
+│       ├── charts/               # Interactive SVG + Recharts visualizations
 │       ├── ui/                   # Reusable Panel, MetricTile, SectionHeader, BundleExportControl, PdfExportDialog
-│       ├── game/                 # Orbital Aether Sentinel playable HTML5 canvas defense game + pure logic tests
-│       └── modules/              # 25 feature modules incl. CommandCenter, Copilot, AI Studios, Research & Reports
+│       └── modules/              # 27 feature modules incl. DecisionIntelligence, BenchmarkLab, Copilot, CommandCenter
 ├── public/
 │   └── aethergrid-standalone.html # Offline single-file preview edition (sample data only)
 ├── firebase-blueprint.json       # Firestore data schema blueprint
 ├── firestore.rules               # Owner-scoped Cloud Firestore security rules (ESLint audited)
-└── docs/                         # Architecture, deployment, learning, and interview guides
+└── docs/                         # Architecture, Threat Model, Data Dictionary, Research Report, Learning & Interview guides
 ```
 
 ---
@@ -54,16 +60,15 @@ This guide explains how **AETHERGRID** works end-to-end so you can confidently r
    - `server.ts` validates coordinates with `parseLocationQuery` (preventing false country inheritance), calls `fetchEnvironmentBundle` in `server/providers.ts`.
    - `providers.ts` checks its bounded 5-minute TTL cache (max 300 entries); if cold, it queries Open-Meteo Forecast & Air Quality APIs in parallel with an 8s timeout + 1 retry, computes explainable risk via `computeExplainableRisk` in `src/lib/analytics.ts`, and returns a normalized `EnvironmentBundle` (preserving missing sensors as `null`).
 2. **AI Environmental Copilot (`CopilotModule.tsx` -> `server/copilot.ts`)**:
-   - User submits a question -> `POST /api/copilot/chat` passes through `copilotLimiter` (20 req/min) and `sanitizeUserPrompt`, then `buildCopilotPrompts` isolates workspace context and chat history in non-authoritative tags outside `systemInstruction`.
-   - `server/copilot.ts` runs `classifyAgentTeam` across 19 specialist agents (`NEXUS` through `VERITAS`), executes grounded station tools (`get_city_telemetry`, `get_historical_summary`, `get_risk_and_scenario_audit`, `get_data_completeness_audit`, `get_geophysical_and_dispersion_audit`) or Search/Maps grounding via `@google/genai`, filters citations with `isSafeHttpUrl`, and audits the reply with `VERITAS` (`verifyCopilotGrounding`).
-3. **AI Studios & Live WebSocket (`server/aiStudios.ts`, `server/liveWs.ts`)**:
-   - Studio modules (`Docs, Research & Triage`, `Voice, Translate & Audio`, `SVG, Video & Match`, `3D Station & Worlds`, `Maps & Grounding`) call `/api/ai/*` or connect via `WS /api/live-ws`. Uploaded payloads pass `decodeValidatedDataUrl` MIME/byte ceilings, high-cost generation routes enforce 8 req/min caps, and WebSocket upgrades verify `Origin` via `isAllowedWebSocketOrigin`.
-4. **3D Planetary Explorer & Exports (`EarthGlobe.tsx`, `BundleExportControl.tsx`, `pdfExporter.ts`)**:
-   - `EarthGlobe` uses `Three.js` with modular GLSL shaders, a 4-tab collapsible Explorer dock (`Layers | Atmosphere | Camera | Presets`), on-demand rendering (`requestRender`), and keyboard-accessible **2D Map Fallback**.
-   - Users export CSV, JSON, or multi-page **Executive PDF Dossiers** (`jsPDF` + rendered charts) from the topbar `Export` dialog, `CommandCenter`, or `Reports & Exports`, while `CommandCenter` widget cards animate smoothly via Framer Motion `AnimatePresence`.
-5. **Alerts & Persistence (`AlertsModule`, `firebase.ts`, `firestore.rules`)**:
-   - When `bundle` or `alertRules` change in `App.tsx`, `evaluateAlertRules` checks active rules with duplicate suppression (`suppressedTriggersRef`).
-   - Signed-out users persist locally in `localStorage`; signed-in Google users sync directly to Cloud Firestore under `/users/{uid}/...` governed by `firestore.rules`.
+   - User submits a question -> `POST /api/copilot/chat` passes through `copilotLimiter` (20 req/min) and `sanitizeUserPrompt`, runs `detectBundleConflicts`, builds a SHA-256 `sharedStateDigest`, and isolates context inside `<environmental_document>` boundaries outside `systemInstruction`.
+   - Wraps `@google/genai` calls in a `22 s` timeout with bounded fallback; if Gemini times out or fails, `buildDeterministicCopilotFallback` returns a grounded summary without pretending live Gemini succeeded, while `VERITAS` (`verifyCopilotGrounding`) scores calibrated confidence, contradiction flags, injection signals, and explicit `unknowns[]`.
+3. **Decision Intelligence & Evaluation Lab (`DecisionIntelligenceModule.tsx`, `BenchmarkLabModule.tsx`)**:
+   - `buildDecisionIntelligenceReport` unites 10 analytical stages, scores the 6-dimension **Proposed EDRG** framework, and serializes canonical `SHA-256` manifests formatted with `@irys/upload` tags (`PREPARED_NOT_UPLOADED`).
+   - `BenchmarkLabModule.tsx` loads `/api/benchmark/status` (or runs offline `runClientOfflineBenchmark` in static builds) to compare live Gemini runs, fail-closed `irysLongContext` waitlist status, and the non-LLM Deterministic VERITAS baseline across frozen `dev`/`val`/`test` partitions.
+4. **AI Studios & Live WebSocket (`server/aiStudios.ts`, `server/liveWs.ts`)**:
+   - Studio modules (`Docs, Research & Triage`, `Voice, Translate & Audio`, `SVG, Video & Match`, `3D Station & Worlds`, `Maps & Grounding`) call `/api/ai/*` or connect via `WS /api/live-ws` with MIME/byte caps and CSWSH `Origin` validation.
+5. **3D Planetary Explorer, Alerts & Exports (`EarthGlobe.tsx`, `pdfExporter.ts`, `firebase.ts`)**:
+   - `EarthGlobe` uses `Three.js` on-demand rendering + keyboard-accessible **2D Map Fallback**; users export CSV/JSON/MD/Executive PDF dossiers; signed-in Google users sync preferences and alert rules to owner-scoped Cloud Firestore (`firestore.rules`).
 
 ---
 

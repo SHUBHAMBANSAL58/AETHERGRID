@@ -17,13 +17,20 @@ import {
 import { runEnvironmentalCopilot } from './server/copilot.ts';
 import { createAiStudioRouter } from './server/aiStudios.ts';
 import { setupLiveWebSocket } from './server/liveWs.ts';
+import { getIrysLongContextStatus } from './server/irysLongContext.ts';
+import { readSavedBenchmarkReport, runBenchmarkExperiment } from './server/benchmarkRunner.ts';
+import { BENCHMARK_CORPUS, BENCHMARK_CORPUS_VERSION } from './src/lib/benchmarkCorpus.ts';
 import {
   createSlidingWindowLimiter,
   parseLocationQuery,
   redactSensitiveText,
   sanitizeUserPrompt,
 } from './server/security.ts';
-import type { GeoLocation } from './src/types/aethergrid.ts';
+import type {
+  BenchmarkPartition,
+  BenchmarkProviderId,
+  GeoLocation,
+} from './src/types/aethergrid.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,9 +63,83 @@ app.get('/api/health', (_req, res) => {
     service: 'AETHERGRID API',
     timestamp: new Date().toISOString(),
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    irysLongContextConfigured: getIrysLongContextStatus().configured,
     cache: getCacheStats(),
     providers: getProviderStatuses(),
   });
+});
+
+app.get('/api/benchmark/status', async (_req, res) => {
+  try {
+    const saved = await readSavedBenchmarkReport();
+    res.json({
+      corpusVersion: BENCHMARK_CORPUS_VERSION,
+      caseCounts: {
+        total: BENCHMARK_CORPUS.length,
+        dev: BENCHMARK_CORPUS.filter((c) => c.partition === 'dev').length,
+        val: BENCHMARK_CORPUS.filter((c) => c.partition === 'val').length,
+        test: BENCHMARK_CORPUS.filter((c) => c.partition === 'test').length,
+      },
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      irysStatus: getIrysLongContextStatus(),
+      latestReport: saved,
+    });
+  } catch (error) {
+    res.status(500).json({
+      error: redactSensitiveText(error instanceof Error ? error.message : 'Failed to inspect benchmark status'),
+    });
+  }
+});
+
+const ALLOWED_PARTITIONS = new Set<BenchmarkPartition>(['dev', 'val', 'test']);
+const ALLOWED_PROVIDERS = new Set<BenchmarkProviderId>([
+  'gemini_4_hydrogen',
+  'gemini_35_flash_lite',
+  'irys_long_context',
+  'deterministic_baseline',
+]);
+
+app.post('/api/benchmark/run', copilotLimiter.middleware, async (req, res) => {
+  try {
+    const rawPartitions = Array.isArray(req.body?.partitions) ? req.body.partitions : ['dev', 'val', 'test'];
+    const partitions = rawPartitions.filter((p: unknown): p is BenchmarkPartition =>
+      ALLOWED_PARTITIONS.has(p as BenchmarkPartition)
+    );
+    const rawProviders = Array.isArray(req.body?.providers)
+      ? req.body.providers
+      : ['deterministic_baseline', 'irys_long_context'];
+    const providers = rawProviders.filter((p: unknown): p is BenchmarkProviderId =>
+      ALLOWED_PROVIDERS.has(p as BenchmarkProviderId)
+    );
+    if (partitions.length === 0 || providers.length === 0) {
+      return res.status(400).json({ error: 'Specify at least one valid partition and provider.' });
+    }
+
+    const usesGemini = providers.some((p: BenchmarkProviderId) => p.startsWith('gemini_'));
+    if (usesGemini && !process.env.GEMINI_API_KEY) {
+      return res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured on the server; cannot execute live Gemini benchmark trials.',
+      });
+    }
+
+    const rawTrials = Number(req.body?.trialsPerCase);
+    const trialsPerCase = Number.isFinite(rawTrials) ? Math.min(2, Math.max(1, Math.round(rawTrials))) : 1;
+    const rawMaxCases = Number(req.body?.maxCases);
+    const maxCases = Number.isFinite(rawMaxCases) && rawMaxCases > 0 ? Math.min(12, Math.round(rawMaxCases)) : undefined;
+
+    const report = await runBenchmarkExperiment({
+      partitions,
+      providers,
+      trialsPerCase,
+      maxCases,
+      persistToDisk: false,
+    });
+    res.json(report);
+  } catch (error) {
+    res.status(500).json({
+      error: redactSensitiveText(error instanceof Error ? error.message : 'Benchmark execution failed'),
+    });
+  }
 });
 
 app.get('/api/providers/status', (_req, res) => {

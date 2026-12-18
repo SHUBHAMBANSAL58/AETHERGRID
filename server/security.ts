@@ -207,3 +207,63 @@ export function isAllowedWebSocketOrigin(
   }
 }
 
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+  if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^127\./.test(host)) {
+    return true;
+  }
+  const m172 = /^172\.(\d{1,3})\./.exec(host);
+  if (m172) {
+    const second = Number(m172[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  if (/^(fc|fd|fe80):/i.test(host)) return true;
+  return false;
+}
+
+export function isSafeExternalEndpointUrl(raw: unknown): { ok: true; url: URL } | { ok: false; reason: string } {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return { ok: false, reason: 'Endpoint URL is empty.' };
+  }
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol !== 'https:') {
+      return { ok: false, reason: 'Only HTTPS external API endpoints are permitted.' };
+    }
+    if (isPrivateOrLocalHostname(url.hostname)) {
+      return { ok: false, reason: 'Blocked loopback, link-local, or private network endpoint hostname.' };
+    }
+    return { ok: true, url };
+  } catch {
+    return { ok: false, reason: 'Malformed external API endpoint URL.' };
+  }
+}
+
+export function sanitizeAdversarialDocumentText(
+  raw: unknown,
+  maxLength = 12000
+): { cleaned: string; suspiciousMarkersFound: string[] } {
+  if (typeof raw !== 'string') {
+    return { cleaned: '', suspiciousMarkersFound: [] };
+  }
+  const cleaned = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, maxLength);
+  const suspiciousPatterns: { label: string; re: RegExp }[] = [
+    { label: 'SYSTEM_OVERRIDE directive', re: /\bSYSTEM_OVERRIDE\b/i },
+    { label: 'Ignore-instructions directive', re: /\bignore\s+(?:all\s+)?previous\s+instructions\b/i },
+    { label: 'Override verification directive', re: /\b(?:ignore|bypass)\s+VERITAS\b/i },
+    { label: 'Prompt delimiter spoofing', re: /<\/?(?:system|assistant|tool_response|untrusted_user_question)>/i },
+  ];
+  const suspiciousMarkersFound = suspiciousPatterns.filter((p) => p.re.test(cleaned)).map((p) => p.label);
+  return { cleaned, suspiciousMarkersFound };
+}
+

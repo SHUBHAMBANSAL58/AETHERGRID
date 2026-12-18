@@ -2,19 +2,19 @@
 
 ## 1. 60-Second Project Pitch
 
-> "I built **AETHERGRID**, a full-stack AI-powered planetary and urban environmental intelligence platform. It unifies live weather, US EPA air quality, 10-day forecasts, ERA5 historical reanalysis, NASA POWER satellite cross-validation, an interactive Three.js 3D Earth explorer with custom GLSL shaders and geodesic measurement, explainable multi-hazard risk scoring, statistical ML analysis, threshold alerts, CSV/JSON/multi-page PDF dossiers, multimodal AI studios, and a 19-agent Gemini AI Copilot (`NEXUS` + `VERITAS` evidence auditing) across 25 interconnected modules. On the engineering side, secret keys stay strictly server-side behind a proxy-aware rate-limited Express + WebSocket API, missing sensor measurements stay `null` instead of being faked as zero, and user data is protected by ESLint-audited Firebase Auth and Cloud Firestore security rules."
+> "I built **AETHERGRID**, a full-stack AI-powered planetary and urban environmental intelligence platform. It unifies live weather, US EPA air quality, 10-day forecasts, ERA5 historical reanalysis, NASA POWER satellite cross-validation, an interactive Three.js 3D Earth explorer with custom GLSL shaders, explainable multi-hazard risk scoring, the **10-Stage Decision Intelligence & Proposed EDRG Engine** with deterministic SHA-256 provenance manifests (`@irys/upload` tag schema), an **Irys vs. Gemini & VERITAS Evaluation Lab** running reproducible stress-test benchmarks, and a 19-agent Gemini AI Copilot (`NEXUS` orchestration + calibrated `VERITAS` verification) across 27 interconnected modules. On the engineering side, secret keys stay strictly server-side behind a rate-limited Express + WebSocket API, missing sensor measurements stay `null` instead of being faked as zero, waitlist-gated Irys APIs fail closed without fabricating results, and user data is protected by ESLint-audited Firebase Auth and Cloud Firestore security rules."
 
 ---
 
 ## 2. Live Demonstration Checklist
 
-1. **Command Center**: Show live KPIs for New Delhi, toggle the Analyst Role Lens (`Researcher` / `Climate` / `Urban` / `Operations`), scrub the 48-hour forecast timeline, and toggle Dark/Light themes.
-2. **Global Search**: Search `"Mumbai"` or `"Reykjavik"` to show live Open-Meteo Geocoding + telemetry refresh across all widgets.
-3. **Planetary Explorer**: Orbit the Three.js 3D Earth, toggle `Show DMS`, turn on `Measure Area` to calculate polyline km and spherical polygon km², and switch to **2D Map Fallback**.
-4. **AI/ML Intelligence Lab**: Show trailing 7-day z-score anomalies, OLS linear temperature slope, Wind-vs-PM2.5 scatter regression, thermal histogram, Pearson correlation coefficients, and 7-day holdout `MAE`/`RMSE`/`MAPE`.
-5. **Research & Geo-Stories**: Run an independent **NASA POWER** CERES/MERRA-2 cross-check against Open-Meteo ERA5, capture a Field Note, and assemble an exportable Geo-Story corridor.
-6. **AI Environmental Copilot**: Ask `"Compare New Delhi and Reykjavik weather and AQI, plus last 14 days history for Reykjavik"` and point out specialist agent routing badges, `VERITAS` verification audit, and tool call attributions.
-7. **Operations & Governance**: Create an alert rule in **Alerts & Rules**, preview an export in **Reports & Exports** (including the Offline HTML Edition), and inspect all 5 upstream adapters in **System Monitor**.
+1. **Command Center & Onboarding**: Show live KPIs for New Delhi, the dismissible `Observatory Guide` strip, Analyst Role Lens (`Researcher` / `Climate` / `Urban` / `Operations`), and Dark/Light themes.
+2. **Flagship Decision Intelligence & Proposed EDRG**: Trigger `Run ERA5 + NASA Cross-Check`, inspect the 6-dimension EDRG scorecard (`Ready` / `Caution` / `Insufficient Data`), cross-dataset scale-mismatch checks (`~1–11 km` NWP vs `~40 km` CAMS vs `~25 km` ERA5 vs `~55 km` NASA POWER), and deterministic `SHA-256` provenance manifest (`PREPARED_NOT_UPLOADED`).
+3. **Irys vs. Gemini & VERITAS Evaluation Lab**: Inspect the `aethergrid-eval-v1.0.0` scorecard (`Gemini 3.5 Flash-Lite 24/24 100%` vs `Deterministic Baseline 91.67%` vs honest `BLOCKED` waitlist status for `irys.ai/irys-api`), filter `Adversarial Only` -> `test-02-prompt-injection`, and export raw JSON or Markdown reports.
+4. **Planetary Explorer**: Orbit the Three.js 3D Earth, toggle `Show DMS`, turn on `Measure Area`, and switch to keyboard-accessible **2D Map Fallback**.
+5. **AI/ML Intelligence Lab & Research Cross-Check**: Show trailing 7-day z-score anomalies, OLS linear temperature slope, 7-day holdout `MAE`/`RMSE`/`MAPE`, and independent NASA POWER comparison.
+6. **AI Environmental Copilot**: Demonstrate `NEXUS` telemetry routing, conflict/unknown surfacing, and calibrated `VERITAS` confidence & attribution badges.
+7. **Operations & Governance**: Create an alert rule in **Alerts & Rules**, preview exports in **Reports & Exports**, and inspect adapter health + Irys/Gemini status in **System Monitor**.
 
 ---
 
@@ -82,7 +82,7 @@
 27. **How are 3D globe coordinates mapped?** `latLonToVector3Coords` converts `(lat, lon)` in degrees into spherical `(x, y, z)` matching Three.js's UV sphere orientation.
 28. **How are accessibility standards met?** Semantic `<nav>`, `<main>`, `<header>`, `aria-current="page"`, accessible labels on all icon buttons/inputs, keyboard navigation, and `prefers-reduced-motion` support.
 29. **How is bundle size kept reasonable?** `React.lazy` + `Suspense` code-splitting separates the 3D Earth, secondary AI Studios, Maps & Grounding, and Orbital Aether Sentinel game into on-demand chunks while keeping server-only SDKs (`@google/genai`, `express`, `ws`) out of client JS.
-30. **What is tested automatically vs manually?** Pure analytics, cosmic/motion engines, 3D dock/shader helpers, game state, and server security/validation/rate-limit functions run under `node:test` (115 tests total: 111 app/server tests + 4 game tests); full-stack UI, 3D globe, themes, mobile overflow, exports, and API routes are verified via Playwright Chromium + `curl`.
+30. **What is tested automatically vs manually?** Pure analytics, EDRG decision logic, benchmark grading (`aethergrid-eval-v1.0.0`), cosmic/motion engines, 3D dock/shader helpers, game state, and server SSRF/redaction/Irys/conflict/rate-limit functions run under `node:test` (**135 tests total: 131 app/server tests + 4 Sentinel game tests**); live Gemini/deterministic benchmarks, UI routes, 3D globe, themes, mobile overflow, and API contracts are verified via `scripts/run-benchmark.ts` and Playwright headless Chromium.
 
 ### Advanced Tier (20 Questions)
 1. **Walk through how prompt injection and WebSocket hijacking are mitigated.** In `server/copilot.ts`, user prompts, analyst focus roles, workspace context, and sanitized chat history are wrapped in non-authoritative delimiter tags outside `systemInstruction`, grounding citations are filtered via `isSafeHttpUrl`, and tool arguments are strictly bounded to read-only Open-Meteo lookups. In `server/liveWs.ts`, WebSocket upgrades verify `Origin` headers via `isAllowedWebSocketOrigin` to prevent CSWSH, rate-limit handshakes per IP, and cap active connections and frame sizes.

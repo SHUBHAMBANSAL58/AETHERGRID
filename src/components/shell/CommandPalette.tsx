@@ -110,6 +110,8 @@ export function CommandPalette({
         ((q.includes('globe') || q.includes('3d') || q.includes('earth')) && m.id === 'planetary-explorer') ||
         (q.includes('compare') && m.id === 'city-intelligence') ||
         ((q.includes('dashboard') || q.includes('overview')) && m.id === 'command-center') ||
+        ((q.includes('edrg') || q.includes('readiness') || q.includes('decision') || q.includes('irys') || q.includes('sha')) && m.id === 'decision-intelligence') ||
+        ((q.includes('benchmark') || q.includes('eval') || q.includes('irys') || q.includes('hallucination') || q.includes('accuracy') || q.includes('injection')) && m.id === 'benchmark-lab') ||
         ((q.includes('history') || q.includes('time machine') || q.includes('era5')) && m.id === 'climate-history') ||
         ((q.includes('anomaly') || q.includes('correlation') || q.includes('ols')) && m.id === 'ml-lab') ||
         ((q.includes('sandbox') || q.includes('what if') || q.includes('hazard')) && m.id === 'risk-center') ||

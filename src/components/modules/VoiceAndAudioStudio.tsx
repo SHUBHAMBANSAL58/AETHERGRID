@@ -3,7 +3,7 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import { AudioLines, Languages, Loader2, Mic, MicOff, Music, Radio, Save, Send, Upload } from 'lucide-react';
 import type { GeoLocation } from '../../types/aethergrid';
 import { saveStudioRecordInCloud } from '../../lib/firebase';
-import { apiCallAiEndpoint } from '../../lib/apiClient';
+import { apiCallAiEndpoint, apiGetHealth, isStaticFallbackActive, STATIC_AI_UNAVAILABLE_MESSAGE } from '../../lib/apiClient';
 import { ErrorBanner, Panel, SectionHeader } from '../ui/Primitives';
 
 type LiveMode = 'voice' | 'translate' | 'transcribe';
@@ -168,6 +168,18 @@ export function VoiceAndAudioStudio({
     setLiveStatus('connecting');
 
     try {
+      if (isStaticFallbackActive()) {
+        setLiveError(STATIC_AI_UNAVAILABLE_MESSAGE);
+        setLiveStatus('disconnected');
+        return;
+      }
+      const health = await apiGetHealth().catch(() => null);
+      if (!health || health.runtimeMode === 'static-client') {
+        setLiveError(STATIC_AI_UNAVAILABLE_MESSAGE);
+        setLiveStatus('disconnected');
+        return;
+      }
+
       const micStream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       });

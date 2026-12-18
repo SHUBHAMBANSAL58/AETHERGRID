@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { FunctionDeclaration, ThinkingLevel, Type, type Content, type GoogleGenAI } from '@google/genai';
 import {
   DEFAULT_CITIES,
@@ -26,6 +27,8 @@ import type {
   EnvironmentBundle,
   GeoLocation,
   GroundingCitation,
+  NexusConflictResolution,
+  NexusOrchestrationTelemetry,
 } from '../src/types/aethergrid.ts';
 
 export function classifyAgentTeam(question: string, activeContext?: string): AgentRoutingProfile[] {
@@ -249,6 +252,94 @@ function summarizeBundle(b: EnvironmentBundle): string {
   ].join('\n');
 }
 
+export function detectBundleConflicts(bundle: EnvironmentBundle): {
+  conflicts: NexusConflictResolution[];
+  unknowns: string[];
+} {
+  const conflicts: NexusConflictResolution[] = [];
+  const unknowns: string[] = [];
+
+  if (bundle.isFallback) {
+    conflicts.push({
+      domain: 'Upstream Telemetry Availability',
+      description: 'Live provider returned a partial or degraded fallback snapshot.',
+      resolution: 'Marked upstream status explicitly as fallback and preserved null metrics.',
+      severity: 'warning',
+    });
+    unknowns.push('One or more upstream providers returned degraded fallback data during this window.');
+  }
+
+  if (bundle.dataFreshnessMinutes > 60) {
+    conflicts.push({
+      domain: 'Temporal Freshness Skew',
+      description: `Bundle age (${bundle.dataFreshnessMinutes} min) exceeds nominal 60-minute threshold.`,
+      resolution: 'Flagged elevated observation age in briefing provenance and confidence calibration.',
+      severity: 'warning',
+    });
+  }
+
+  if (bundle.current.temperatureC === null) {
+    conflicts.push({
+      domain: 'ATMOS Surface Thermal Gap',
+      description: 'Current surface temperature sensor reported null.',
+      resolution: 'Retained strict null value without zero-coercion or synthetic interpolation.',
+      severity: 'critical',
+    });
+    unknowns.push('Current 2m air temperature is unavailable (null).');
+  }
+
+  if (bundle.airQuality.usAqi === null || bundle.airQuality.pm25 === null) {
+    conflicts.push({
+      domain: 'AERIS Particulate Gap',
+      description: 'Current US EPA AQI or PM2.5 reading is unavailable from atmospheric chemistry stream.',
+      resolution: 'Suppressed particulate risk certainty and surfaced explicit air-quality data gap.',
+      severity: 'critical',
+    });
+    unknowns.push('Current US EPA AQI or PM2.5 concentration is unavailable (null).');
+  }
+
+  conflicts.push({
+    domain: 'Multi-Model Spatial Resolution Alignment',
+    description: 'Surface meteorology uses ~1-11 km NWP grids whereas CAMS air quality spans ~40 km regional cells.',
+    resolution: 'Attached regional spatial-scale caveat so micro-corridor differences remain explicit.',
+    severity: 'info',
+  });
+
+  return { conflicts, unknowns };
+}
+
+function buildDeterministicCopilotFallback(params: {
+  question: string;
+  bundle: EnvironmentBundle;
+  unknowns: string[];
+  reason: string;
+}): string {
+  const { question, bundle, unknowns, reason } = params;
+  const temp = bundle.current.temperatureC !== null ? `${bundle.current.temperatureC.toFixed(1)} °C` : 'Unavailable';
+  const aqi =
+    bundle.airQuality.usAqi !== null
+      ? `${bundle.airQuality.usAqi} (${bundle.airQuality.aqiCategory})`
+      : 'Unavailable';
+  const pm25 = bundle.airQuality.pm25 !== null ? `${bundle.airQuality.pm25.toFixed(1)} µg/m³` : 'Unavailable';
+  const risk =
+    bundle.risk.overallScore !== null
+      ? `${bundle.risk.overallScore}/100 (${bundle.risk.overallLevel})`
+      : 'Unavailable';
+
+  const unknownNote =
+    unknowns.length > 0 ? `Explicit Unknowns: ${unknowns.join(' ')}` : 'All primary station channels populated.';
+
+  return [
+    `NEXUS Deterministic Grounded Fallback (${bundle.location.name}, ${bundle.location.country})`,
+    `Notice: Live LLM synthesis degraded safely (${reason}). Returning directly verified telemetry only for "${question.slice(0, 120)}".`,
+    `- Surface Weather: ${bundle.current.weatherLabel}, Temp ${temp}, Humidity ${bundle.current.humidityPct ?? 'Unavailable'}%, Wind ${bundle.current.windSpeedKmh ?? 'Unavailable'} km/h.`,
+    `- Air Quality: US EPA AQI ${aqi}, PM2.5 ${pm25}.`,
+    `- AETHERGRID Explainable Risk Indicator (non-diagnostic): ${risk}.`,
+    `- ${unknownNote}`,
+    `Sources: ${bundle.sources.weather}; ${bundle.sources.airQuality} (Observed ${bundle.fetchedAt})`,
+  ].join('\n');
+}
+
 const getCityTelemetryDeclaration: FunctionDeclaration = {
   name: 'get_city_telemetry',
   description:
@@ -366,6 +457,18 @@ const ALLOWED_COPILOT_MODELS = new Set<CopilotModelOption['id']>([
   'gemini-4-carbon',
 ]);
 
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, stepLabel: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`TIMEOUT:${stepLabel} exceeded ${timeoutMs}ms`)), timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function generateWithFallback(
   ai: GoogleGenAI,
   contents: Content[] | string,
@@ -400,33 +503,48 @@ async function generateWithFallback(
       : undefined;
 
   let lastErr: unknown = null;
-  for (const attempt of attempts) {
+  let retryCount = 0;
+  const timedOutSteps: string[] = [];
+
+  for (let idx = 0; idx < attempts.length; idx++) {
+    const attempt = attempts[idx];
+    if (idx > 0) retryCount += 1;
     if (attempt.delayMs > 0) {
       await new Promise((r) => setTimeout(r, attempt.delayMs));
     }
     try {
-      const response = await ai.models.generateContent({
-        model: attempt.model,
-        contents,
-        config: {
-          systemInstruction,
-          maxOutputTokens: 2048,
-          ...(attempt.useThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-          ...(tools ? { tools } : {}),
-          ...(toolConfig ? { toolConfig } : {}),
-        },
-      });
-      return { response, modelUsed: attempt.model };
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: attempt.model,
+          contents,
+          config: {
+            systemInstruction,
+            maxOutputTokens: 2048,
+            ...(attempt.useThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+            ...(tools ? { tools } : {}),
+            ...(toolConfig ? { toolConfig } : {}),
+          },
+        }),
+        22_000,
+        `gemini:${attempt.model}`
+      );
+      return { response, modelUsed: attempt.model, retryCount, timedOutSteps };
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
-      const transient = /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(msg);
+      if (msg.startsWith('TIMEOUT:')) {
+        timedOutSteps.push(msg.slice(8));
+      }
+      const transient = /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|high demand|overloaded|TIMEOUT:/i.test(msg);
       if (!transient) break;
     }
   }
 
   const parsedErr = extractGeminiError(lastErr, 'Gemini service unavailable.');
-  throw new Error(parsedErr.message);
+  const error = new Error(parsedErr.message) as Error & { retryCount?: number; timedOutSteps?: string[] };
+  error.retryCount = retryCount;
+  error.timedOutSteps = timedOutSteps;
+  throw error;
 }
 
 export function buildCopilotPrompts(params: {
@@ -491,19 +609,22 @@ export async function runEnvironmentalCopilot(params: {
     ? (model as CopilotModelOption['id'])
     : 'gemini-4-hydrogen';
   const startedAt = Date.now();
+  const correlationId = `nexus_${startedAt}_${createHash('sha256').update(`${question}:${location.id}`).digest('hex').slice(0, 8)}`;
   const agentSteps: { step: string; detail: string }[] = [];
   const agentsInvoked = classifyAgentTeam(question, activeContext);
 
   agentSteps.push({
     step: 'NEXUS Agent Routing',
-    detail: `Activated ${agentsInvoked.map((a) => a.id).join(' → ')}`,
+    detail: `Correlation ${correlationId} · Activated ${agentsInvoked.map((a) => a.id).join(' → ')}`,
   });
 
   // Always ground the primary active location upfront
   const activeBundle = await fetchEnvironmentBundle(location);
+  const { conflicts, unknowns } = detectBundleConflicts(activeBundle);
+
   agentSteps.push({
     step: 'Grounding Active Telemetry',
-    detail: `Loaded verified Open-Meteo weather & AQI for ${activeBundle.location.name} (${activeBundle.dataFreshnessMinutes}m freshness)`,
+    detail: `Loaded verified Open-Meteo weather & AQI for ${activeBundle.location.name} (${activeBundle.dataFreshnessMinutes}m freshness · ${conflicts.length} conflict checks)`,
   });
 
   const sourcesSet = new Set<string>([activeBundle.sources.weather, activeBundle.sources.airQuality]);
@@ -528,19 +649,25 @@ export async function runEnvironmentalCopilot(params: {
 
   let finalAnswer = '';
   let modelUsed: string = preferredModel;
+  let degradedToFallback = false;
+  let totalRetries = 0;
+  const allTimedOutSteps: string[] = [];
   const groundingCitations: GroundingCitation[] = [];
 
-  for (let round = 0; round < 3; round++) {
-    const { response, modelUsed: used } = await generateWithFallback(
-      ai,
-      conversation,
-      systemInstruction,
-      groundingMode,
-      groundingMode === 'station-tools' && round < 2,
-      preferredModel,
-      location
-    );
-    modelUsed = used;
+  try {
+    for (let round = 0; round < 3; round++) {
+      const { response, modelUsed: used, retryCount, timedOutSteps } = await generateWithFallback(
+        ai,
+        conversation,
+        systemInstruction,
+        groundingMode,
+        groundingMode === 'station-tools' && round < 2,
+        preferredModel,
+        location
+      );
+      modelUsed = used;
+      totalRetries += retryCount;
+      allTimedOutSteps.push(...timedOutSteps);
 
     const gMeta = response.candidates?.[0]?.groundingMetadata as
       | {
@@ -793,15 +920,43 @@ export async function runEnvironmentalCopilot(params: {
       continue;
     }
 
-    const txt = response.text?.trim();
-    if (txt) {
-      finalAnswer = txt;
+      const txt = response.text?.trim();
+      if (txt) {
+        finalAnswer = txt;
+      }
+      break;
     }
-    break;
+  } catch (err) {
+    const errObj = err as Error & { retryCount?: number; timedOutSteps?: string[] };
+    totalRetries += errObj.retryCount ?? 0;
+    if (errObj.timedOutSteps) allTimedOutSteps.push(...errObj.timedOutSteps);
+    const reason = err instanceof Error ? err.message : 'Upstream LLM error';
+    if (/GEMINI_API_KEY/i.test(reason)) {
+      throw err;
+    }
+    degradedToFallback = true;
+    modelUsed = 'nexus-deterministic-fallback';
+    finalAnswer = buildDeterministicCopilotFallback({
+      question,
+      bundle: activeBundle,
+      unknowns,
+      reason,
+    });
+    agentSteps.push({
+      step: 'Deterministic Grounded Fallback',
+      detail: `Activated safe non-LLM telemetry response due to ${reason.slice(0, 120)}`,
+    });
   }
 
   if (!finalAnswer) {
-    throw new Error('Gemini model returned an empty response.');
+    degradedToFallback = true;
+    modelUsed = 'nexus-deterministic-fallback';
+    finalAnswer = buildDeterministicCopilotFallback({
+      question,
+      bundle: activeBundle,
+      unknowns,
+      reason: 'Empty upstream text payload',
+    });
   }
 
   if (toolsUsed.length > 0) {
@@ -811,11 +966,39 @@ export async function runEnvironmentalCopilot(params: {
     });
   }
 
-  const veritasAudit = verifyCopilotGrounding(finalAnswer, Array.from(sourcesSet), telemetryNumbers);
+  const veritasAudit = verifyCopilotGrounding(finalAnswer, Array.from(sourcesSet), telemetryNumbers, {
+    unknowns,
+    conflictDetected: conflicts.some((c) => c.severity !== 'info'),
+  });
   agentSteps.push({
     step: 'VERITAS Evidence Audit',
-    detail: `Status: ${veritasAudit.status.toUpperCase()} · Cited sources: ${veritasAudit.citedSourcesCount} · Matched telemetry metrics: ${veritasAudit.numericMatches}`,
+    detail: `Status: ${veritasAudit.status.toUpperCase()} (${veritasAudit.confidenceScore ?? 0}% ${veritasAudit.calibrationBand ?? 'moderate'}) · Sources: ${veritasAudit.citedSourcesCount} · Matched telemetry metrics: ${veritasAudit.numericMatches}`,
   });
+
+  const sharedStateDigest = createHash('sha256')
+    .update(
+      JSON.stringify({
+        correlationId,
+        location: activeBundle.location.id,
+        fetchedAt: activeBundle.fetchedAt,
+        agents: agentsInvoked.map((a) => a.id),
+        toolsUsed,
+        conflictCount: conflicts.length,
+        degradedToFallback,
+      })
+    )
+    .digest('hex')
+    .slice(0, 16);
+
+  const orchestrationTelemetry: NexusOrchestrationTelemetry = {
+    correlationId,
+    degradedToFallback,
+    retryCount: totalRetries,
+    timedOutSteps: allTimedOutSteps,
+    conflictResolutions: conflicts,
+    sharedStateDigest,
+    totalDurationMs: Date.now() - startedAt,
+  };
 
   return {
     answer: finalAnswer,
@@ -826,7 +1009,8 @@ export async function runEnvironmentalCopilot(params: {
     agentSteps,
     agentsInvoked,
     veritasAudit,
+    orchestrationTelemetry,
     ...(groundingCitations.length > 0 ? { groundingCitations } : {}),
-    latencyMs: Date.now() - startedAt,
+    latencyMs: orchestrationTelemetry.totalDurationMs,
   };
 }

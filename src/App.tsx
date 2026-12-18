@@ -70,6 +70,12 @@ const CreativeMediaStudio = React.lazy(() =>
 const SpatialAndWorldStudio = React.lazy(() =>
   import('./components/modules/SpatialAndWorldStudio').then((m) => ({ default: m.SpatialAndWorldStudio }))
 );
+const DecisionIntelligenceModule = React.lazy(() =>
+  import('./components/modules/DecisionIntelligenceModule').then((m) => ({ default: m.DecisionIntelligenceModule }))
+);
+const BenchmarkLabModule = React.lazy(() =>
+  import('./components/modules/BenchmarkLabModule').then((m) => ({ default: m.BenchmarkLabModule }))
+);
 const SentinelGame = React.lazy(() =>
   import('./components/game/SentinelGame').then((m) => ({ default: m.SentinelGame }))
 );
@@ -362,7 +368,15 @@ export default function App() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      setAuthNotice(err instanceof Error ? err.message : 'Google sign-in popup was cancelled or blocked.');
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setAuthNotice(
+          `Google Sign-In requires adding "${host}" to Firebase Console → Authentication → Settings → Authorized domains. Live telemetry and local workspace features remain active.`
+        );
+      } else {
+        setAuthNotice(msg || 'Google sign-in popup was cancelled or blocked.');
+      }
     }
   };
 
@@ -671,6 +685,10 @@ export default function App() {
       return <DataSourcesAndAdminModule mode="admin" />;
     }
 
+    if (activeModule === 'benchmark-lab') {
+      return <BenchmarkLabModule onNavigate={setActiveModule} />;
+    }
+
     if (activeModule === 'profile') {
       return (
         <ProfilePreferencesModule
@@ -698,6 +716,21 @@ export default function App() {
     if (!bundle) return null;
 
     switch (activeModule) {
+      case 'decision-intelligence':
+        return (
+          <DecisionIntelligenceModule
+            bundle={bundle}
+            history={historyData}
+            onHistoryLoaded={setHistoryData}
+            rules={alertRules}
+            notifications={notifications}
+            rolePreset={prefs.rolePreset ?? 'researcher'}
+            tempUnit={prefs.tempUnit}
+            windUnit={prefs.windUnit}
+            onNavigate={setActiveModule}
+            onAskCopilot={handleAskCopilot}
+          />
+        );
       case 'command-center':
         return (
           <CommandCenter

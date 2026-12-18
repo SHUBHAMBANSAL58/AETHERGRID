@@ -7,6 +7,8 @@ Configure via `.env` locally (never commit `.env`) or your hosting platform's se
 | Variable | Scope | Required | Purpose |
 | --- | --- | --- | --- |
 | `GEMINI_API_KEY` | Server-only (`server/geminiClients.ts`, `copilot.ts`, `aiStudios.ts`, `liveWs.ts`) | Required for AI Copilot & Studios | Authenticates server-side `@google/genai` HTTP & WebSocket requests |
+| `IRYS_API_ENDPOINT` | Server-only (`server/irysLongContext.ts`) | Optional (Waitlist-Gated) | Public HTTPS URL for waitlist-gated Irys Long-Context API (`blocked_no_credentials` when unset) |
+| `IRYS_API_KEY` | Server-only (`server/irysLongContext.ts`) | Optional (Waitlist-Gated) | Bearer credential for server-side Irys Long-Context API |
 | `VITE_GOOGLE_MAPS_API_KEY` | Client build/runtime (`MapsAndGroundingModule.tsx`) | Optional (Maps UI) | Enables interactive Google Maps tiles in Maps & Grounding |
 | `PORT` | Server | Optional (default `3000`) | Listening port for Express + Vite + `/api/live-ws` |
 | `NODE_ENV` | Server | `production` in prod | Switches from Vite dev middleware to static `dist/` serving |
@@ -22,7 +24,7 @@ Run all checks locally before promoting any build:
 
 ```bash
 npm install
-npm test                              # Analytics, motion, shader & server security unit tests (111 tests)
+npm test                              # Analytics, EDRG, benchmark, motion, shader & server security tests (131 tests)
 npx tsx --test src/game/*.test.ts     # Orbital Aether Sentinel pure-logic unit tests (4 tests)
 npm run lint                          # TypeScript compilation check (tsc --noEmit)
 npm run lint:rules                    # ESLint audit on firestore.rules
@@ -41,9 +43,10 @@ NODE_ENV=production PORT=3000 npm start
 
 Verify the running service:
 
-1. `GET /api/health` returns `HTTP 200` with `"status": "ok"` and `"geminiConfigured": true`.
-2. `GET /api/environment/bundle?lat=28.6139&lon=77.209` returns live Open-Meteo weather + AQI telemetry (`isFallback: false` when upstream reachable).
-3. `GET /api/research/datasets?lat=28.6139&lon=77.209` returns JSON comparing NASA POWER solar/temperature metrics against Open-Meteo ERA5 (gracefully reporting `status: "unavailable"` if upstream NASA POWER times out).
+1. `GET /api/health` returns `HTTP 200` with `"status": "ok"`, `"geminiConfigured": true`, and `"irysLongContextConfigured": false` (until waitlist credentials are set).
+2. `GET /api/benchmark/status` returns corpus `aethergrid-eval-v1.0.0`, Irys credential gate status, and `latestReport`.
+3. `GET /api/environment/bundle?lat=28.6139&lon=77.209` returns live Open-Meteo weather + AQI telemetry (`isFallback: false` when upstream reachable).
+4. `GET /api/research/datasets?lat=28.6139&lon=77.209` returns JSON comparing NASA POWER solar/temperature metrics against Open-Meteo ERA5 (gracefully reporting `status: "unavailable"` if upstream NASA POWER times out).
 4. `GET /api/does-not-exist` returns `HTTP 404` JSON (`{"error":"API endpoint not found"}`) rather than `index.html`.
 5. `GET /aethergrid-standalone.html` serves the standalone offline HTML preview cleanly.
 

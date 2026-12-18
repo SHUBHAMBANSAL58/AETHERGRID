@@ -248,6 +248,13 @@ export function DeveloperPlatformModule({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => onNavigate('decision-intelligence')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-cyan-500/45 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300"
+              >
+                Decision &amp; EDRG
+              </button>
+              <button
+                type="button"
                 onClick={() => onNavigate('context-graph')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border ag-hairline hover:border-cyan-500/50 text-slate-700 dark:text-slate-200"
               >
@@ -286,10 +293,10 @@ export function DeveloperPlatformModule({
           <div className="p-3.5 rounded-xl border ag-hairline ag-surface-1 space-y-1.5">
             <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
               <Cpu className="w-4 h-4 text-cyan-500" />
-              19-Agent NEXUS + VERITAS
+              NEXUS Role Routing + VERITAS
             </div>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              Deterministic domain team routing across 19 specialist profiles with server-side Gemini inference and VERITAS numeric consistency verification.
+              Deterministic keyword routing across 19 specialist role profiles with server-side Gemini function calls (5 station tools) and VERITAS heuristic source/numeric consistency checks.
             </p>
           </div>
         </div>

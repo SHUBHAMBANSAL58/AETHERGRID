@@ -10,6 +10,7 @@ import {
   Network,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Table2,
 } from 'lucide-react';
@@ -222,6 +223,14 @@ export function ContextGraphModule({
               >
                 <Download className="w-3.5 h-3.5 text-cyan-500" />
                 Export Lineage JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('decision-intelligence')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-cyan-500/45 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 transition-colors whitespace-nowrap"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-cyan-500" />
+                EDRG Readiness
               </button>
               {onAskCopilot && (
                 <button

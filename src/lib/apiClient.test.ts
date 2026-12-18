@@ -128,17 +128,25 @@ test('apiGetHealth treats SPA HTML 200 rewrite on /api as static client mode ins
   }
 });
 
-test('apiCallAiEndpoint surfaces clear static-mode explanation when /api/copilot/chat returns 404', async () => {
+test('apiCallAiEndpoint surfaces clear static-mode explanation when /api/copilot/chat returns 404 and short-circuits subsequent calls', async () => {
   resetBackendDetection();
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response('Not Found', { status: 404, headers: { 'content-type': 'text/html' } })) as typeof fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = (async () => {
+    fetchCalls += 1;
+    return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/html' } });
+  }) as typeof fetch;
 
   try {
     await assert.rejects(
       () => apiCallAiEndpoint('/api/copilot/chat', { method: 'POST', body: '{}' }),
       /Static Client Mode/
     );
+    await assert.rejects(
+      () => apiCallAiEndpoint('/api/copilot/chat', { method: 'POST', body: '{}' }),
+      /Static Client Mode/
+    );
+    assert.equal(fetchCalls, 1);
   } finally {
     globalThis.fetch = originalFetch;
     resetBackendDetection();
