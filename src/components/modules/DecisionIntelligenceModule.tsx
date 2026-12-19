@@ -316,7 +316,7 @@ export function DecisionIntelligenceModule({
             value={manifest ? manifest.sha256Hex.slice(0, 10) : 'Pending'}
             detail={
               manifest
-                ? `${manifest.contentByteLength.toLocaleString()} bytes · Irys <100 KiB ready`
+                ? `${manifest.contentByteLength.toLocaleString()} bytes · ${manifest.digestAlgorithm}`
                 : 'Computing digest'
             }
             source="Local canonical Web Crypto"
@@ -620,10 +620,10 @@ export function DecisionIntelligenceModule({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              Content-Addressed Provenance & Irys Export Readiness
+              Content-Addressed Provenance &amp; SHA-256 Integrity Digest
             </div>
-            <span className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-[10px] font-mono text-amber-800 dark:text-amber-300">
-              LOCAL DIGEST · NOT UPLOADED
+            <span className="px-2 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
+              CANONICAL SHA-256
             </span>
           </div>
 
@@ -633,26 +633,25 @@ export function DecisionIntelligenceModule({
                 <div className="text-[10px] text-cyan-400">CANONICAL SHA-256 DIGEST</div>
                 <div className="break-all text-[11px]">{manifest.sha256Hex}</div>
                 <div className="text-[10px] text-slate-400 pt-1">
-                  Size: {manifest.contentByteLength.toLocaleString()} bytes · Free-tier check (&lt;100 KiB):{' '}
-                  {manifest.withinIrysFreeTier100KiB ? 'ELIGIBLE' : 'REQUIRES FUNDING'}
+                  Canonical payload size: {manifest.contentByteLength.toLocaleString()} bytes · Algorithm: {manifest.digestAlgorithm}
                 </div>
               </div>
 
               <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                {manifest.irysNote}
+                {manifest.integrityNote}
               </p>
 
               <div className="rounded-xl border ag-hairline ag-surface-1 overflow-hidden">
                 <div className="px-3 py-2 border-b ag-hairline text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                   <Database className="w-3.5 h-3.5 text-cyan-500" />
-                  Prepared @irys/upload Tag Schema
+                  Canonical Provenance Metadata Attributes
                 </div>
                 <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70 font-mono text-[11px]">
-                  {manifest.irysTags.map((tag) => (
-                    <div key={tag.name} className="px-3 py-1.5 flex items-center justify-between gap-3">
-                      <span className="text-slate-500 dark:text-slate-400 shrink-0">{tag.name}</span>
-                      <span className="text-slate-900 dark:text-slate-100 truncate text-right" title={tag.value}>
-                        {tag.value}
+                  {manifest.metadataAttributes.map((attr) => (
+                    <div key={attr.name} className="px-3 py-1.5 flex items-center justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400 shrink-0">{attr.name}</span>
+                      <span className="text-slate-900 dark:text-slate-100 truncate text-right" title={attr.value}>
+                        {attr.value}
                       </span>
                     </div>
                   ))}
@@ -666,7 +665,7 @@ export function DecisionIntelligenceModule({
               items={[
                 'Schema aethergrid.provenance_manifest.v1',
                 'Native Web Crypto SHA-256',
-                'Honest offline attestation readiness',
+                'Reproducible decision audit trail',
               ]}
             />
             {onNavigate && (
@@ -675,7 +674,7 @@ export function DecisionIntelligenceModule({
                 onClick={() => onNavigate('benchmark-lab')}
                 className="text-xs font-medium text-cyan-600 dark:text-cyan-400 hover:underline whitespace-nowrap"
               >
-                Compare Irys vs. Gemini Benchmarks →
+                Open AI Evaluation Lab →
               </button>
             )}
           </div>

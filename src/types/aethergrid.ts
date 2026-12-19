@@ -616,10 +616,9 @@ export interface CanonicalProvenanceManifest {
   };
   sha256Hex: string;
   contentByteLength: number;
-  withinIrysFreeTier100KiB: boolean;
-  irysIntegrationStatus: 'PREPARED_NOT_UPLOADED';
-  irysNote: string;
-  irysTags: { name: string; value: string }[];
+  digestAlgorithm: 'SHA-256';
+  integrityNote: string;
+  metadataAttributes: { name: string; value: string }[];
   canonicalPayload: string;
 }
 
@@ -636,7 +635,6 @@ export type BenchmarkCaseCategory =
 export type BenchmarkProviderId =
   | 'gemini_4_hydrogen'
   | 'gemini_35_flash_lite'
-  | 'irys_long_context'
   | 'deterministic_baseline';
 
 export interface BenchmarkQuestionCase {
@@ -712,24 +710,12 @@ export interface BenchmarkProviderSummary {
   totalEstimatedCostUsd: number | null;
 }
 
-export interface IrysLongContextConfigStatus {
-  configured: boolean;
-  status: 'configured' | 'blocked_no_credentials';
-  endpointConfigured: boolean;
-  apiKeyConfigured: boolean;
-  endpointHost: string | null;
-  waitlistUrl: string;
-  pricingReference: string;
-  reason: string;
-}
-
 export interface BenchmarkExperimentReport {
   schema: 'aethergrid.benchmark_report.v1';
   corpusVersion: string;
   generatedAt: string;
   trialsPerCase: number;
   partitionsIncluded: BenchmarkPartition[];
-  irysStatus: IrysLongContextConfigStatus;
   summaries: BenchmarkProviderSummary[];
   trials: BenchmarkTrialResult[];
   limitations: string[];

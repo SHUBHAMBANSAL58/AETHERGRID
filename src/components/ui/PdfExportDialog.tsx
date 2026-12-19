@@ -32,7 +32,6 @@ import {
   type PdfExportOptions,
   type PdfReportSections,
 } from '../../lib/pdfAssessmentData';
-import { exportExecutiveAssessmentPdfDetailed } from '../../lib/pdfExporter';
 import { playSpatialFromEvent } from '../../lib/sound';
 
 const SECTION_ITEMS: { key: keyof PdfReportSections; label: string; hint: string }[] = [
@@ -137,10 +136,11 @@ export function PdfExportDialog({
     }));
   };
 
-  const handleDownloadPdf = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleDownloadPdf = async (e: React.MouseEvent<HTMLButtonElement>) => {
     playSpatialFromEvent('confirm', soundEnabled, e);
     setExporting(true);
     try {
+      const { exportExecutiveAssessmentPdfDetailed } = await import('../../lib/pdfExporter');
       const result = exportExecutiveAssessmentPdfDetailed(
         options,
         bundle,

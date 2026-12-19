@@ -42,7 +42,6 @@ export function estimateGeminiCostUsd(
   outputTokens: number
 ): number | null {
   if (providerId === 'deterministic_baseline') return 0;
-  if (providerId === 'irys_long_context') return null; // Public per-token rate unverified while gated
   // Conservative illustrative public Flash-tier list rate estimate for relative comparison only
   const inPer1M = providerId === 'gemini_35_flash_lite' ? 0.075 : 0.15;
   const outPer1M = providerId === 'gemini_35_flash_lite' ? 0.3 : 0.6;

@@ -17,7 +17,6 @@ import {
 import { runEnvironmentalCopilot } from './server/copilot.ts';
 import { createAiStudioRouter } from './server/aiStudios.ts';
 import { setupLiveWebSocket } from './server/liveWs.ts';
-import { getIrysLongContextStatus } from './server/irysLongContext.ts';
 import { readSavedBenchmarkReport, runBenchmarkExperiment } from './server/benchmarkRunner.ts';
 import { BENCHMARK_CORPUS, BENCHMARK_CORPUS_VERSION } from './src/lib/benchmarkCorpus.ts';
 import {
@@ -63,7 +62,6 @@ app.get('/api/health', (_req, res) => {
     service: 'AETHERGRID API',
     timestamp: new Date().toISOString(),
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-    irysLongContextConfigured: getIrysLongContextStatus().configured,
     cache: getCacheStats(),
     providers: getProviderStatuses(),
   });
@@ -81,7 +79,6 @@ app.get('/api/benchmark/status', async (_req, res) => {
         test: BENCHMARK_CORPUS.filter((c) => c.partition === 'test').length,
       },
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-      irysStatus: getIrysLongContextStatus(),
       latestReport: saved,
     });
   } catch (error) {
@@ -95,7 +92,6 @@ const ALLOWED_PARTITIONS = new Set<BenchmarkPartition>(['dev', 'val', 'test']);
 const ALLOWED_PROVIDERS = new Set<BenchmarkProviderId>([
   'gemini_4_hydrogen',
   'gemini_35_flash_lite',
-  'irys_long_context',
   'deterministic_baseline',
 ]);
 
@@ -107,7 +103,7 @@ app.post('/api/benchmark/run', copilotLimiter.middleware, async (req, res) => {
     );
     const rawProviders = Array.isArray(req.body?.providers)
       ? req.body.providers
-      : ['deterministic_baseline', 'irys_long_context'];
+      : ['deterministic_baseline'];
     const providers = rawProviders.filter((p: unknown): p is BenchmarkProviderId =>
       ALLOWED_PROVIDERS.has(p as BenchmarkProviderId)
     );

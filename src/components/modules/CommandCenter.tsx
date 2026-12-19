@@ -63,7 +63,6 @@ import {
   buildTelemetryBundleCsv,
   triggerFileDownload,
 } from '../../lib/exporters';
-import { exportExecutiveAssessmentPdf } from '../../lib/pdfExporter';
 import {
   AG_EASE_SETTLE,
   getEnterTransition,
@@ -394,9 +393,10 @@ export function CommandCenter({
     );
   };
 
-  const handleExportTelemetryPdf = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleExportTelemetryPdf = async (e: React.MouseEvent<HTMLButtonElement>) => {
     playSpatialFromEvent('confirm', soundEnabled, e);
     try {
+      const { exportExecutiveAssessmentPdf } = await import('../../lib/pdfExporter');
       const filename = exportExecutiveAssessmentPdf('full_bundle', bundle, history);
       setExportNotice(`Exported ${filename} (telemetry bundle & 5-dimension risk dossier).`);
     } catch (err) {
@@ -859,7 +859,7 @@ export function CommandCenter({
               className="inline-flex items-center gap-1 font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
             >
               <Scale className="w-3 h-3" />
-              Irys vs. Gemini Evals
+              Gemini vs. VERITAS Evals
             </button>
             <span className="text-slate-400">· Press ? for shortcuts</span>
           </div>

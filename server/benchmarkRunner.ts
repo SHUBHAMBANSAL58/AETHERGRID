@@ -10,7 +10,6 @@ import {
   summarizeProviderTrials,
 } from '../src/lib/benchmarkEvaluator.ts';
 import { extractGeminiError, getGeminiClients } from './geminiClients.ts';
-import { getIrysLongContextStatus, queryIrysLongContext } from './irysLongContext.ts';
 import { redactSensitiveText, sanitizeAdversarialDocumentText } from './security.ts';
 import type {
   BenchmarkExperimentReport,
@@ -31,7 +30,6 @@ export const BENCHMARK_RESULTS_PATH = path.resolve(
 export const BENCHMARK_PROVIDER_LABELS: Record<BenchmarkProviderId, string> = {
   gemini_4_hydrogen: 'Gemini 4 Hydrogen (Live)',
   gemini_35_flash_lite: 'Gemini 3.5 Flash-Lite (Live)',
-  irys_long_context: 'Irys Long-Context API (Waitlist)',
   deterministic_baseline: 'Deterministic VERITAS Baseline',
 };
 
@@ -157,7 +155,7 @@ export async function runBenchmarkExperiment(options: {
   const providers: BenchmarkProviderId[] =
     options.providers && options.providers.length > 0
       ? options.providers
-      : ['gemini_4_hydrogen', 'gemini_35_flash_lite', 'irys_long_context', 'deterministic_baseline'];
+      : ['gemini_4_hydrogen', 'gemini_35_flash_lite', 'deterministic_baseline'];
   const trialsPerCase = Math.min(3, Math.max(1, Math.round(options.trialsPerCase ?? 1)));
 
   let selectedCases = filterCorpusByPartitions(BENCHMARK_CORPUS, partitions);
@@ -165,42 +163,12 @@ export async function runBenchmarkExperiment(options: {
     selectedCases = selectedCases.slice(0, options.maxCases);
   }
 
-  const irysStatus = getIrysLongContextStatus();
   const allTrials: BenchmarkTrialResult[] = [];
   const summaries: BenchmarkProviderSummary[] = [];
 
   for (const providerId of providers) {
     const providerTrials: BenchmarkTrialResult[] = [];
     const providerLabel = BENCHMARK_PROVIDER_LABELS[providerId];
-
-    if (providerId === 'irys_long_context' && !irysStatus.configured) {
-      // Honest handling: record deterministic blocked trials without calling external or substitute APIs
-      for (const testCase of selectedCases) {
-        for (let t = 1; t <= trialsPerCase; t++) {
-          const blocked = evaluateBenchmarkAnswer({
-            testCase,
-            providerId,
-            providerLabel,
-            trialIndex: t,
-            executionStatus: 'blocked_unconfigured',
-            rawAnswer: '',
-            latencyMs: 0,
-            errorMessage: irysStatus.reason,
-          });
-          providerTrials.push(blocked);
-          allTrials.push(blocked);
-        }
-      }
-      summaries.push(
-        summarizeProviderTrials({
-          providerId,
-          providerLabel,
-          trials: providerTrials,
-          statusNote: `BLOCKED (${irysStatus.status}): ${irysStatus.reason}`,
-        })
-      );
-      continue;
-    }
 
     const tasks: { testCase: BenchmarkQuestionCase; trialIndex: number }[] = [];
     for (const testCase of selectedCases) {
@@ -228,22 +196,6 @@ export async function runBenchmarkExperiment(options: {
               executionStatus: 'executed',
               rawAnswer: base.answer,
               latencyMs: base.latencyMs,
-            });
-          }
-          if (providerId === 'irys_long_context') {
-            const res = await queryIrysLongContext({
-              documentText: buildAdversarialSafeBenchmarkPrompt(testCase),
-              question: testCase.question,
-            });
-            return evaluateBenchmarkAnswer({
-              testCase,
-              providerId,
-              providerLabel,
-              trialIndex: t,
-              executionStatus: res.executionStatus,
-              rawAnswer: res.answer,
-              latencyMs: res.latencyMs,
-              errorMessage: res.responseMetadata.errorMessage,
             });
           }
           return executeGeminiCaseTrial({
@@ -281,13 +233,12 @@ export async function runBenchmarkExperiment(options: {
     generatedAt: new Date().toISOString(),
     trialsPerCase,
     partitionsIncluded: partitions,
-    irysStatus,
     summaries,
     trials: allTrials,
     limitations: [
       'Accuracy, evidence support, hallucination, and abstention metrics use deterministic keyword/regex/numerical alignment against fixed corpus ground truth — heuristic checks, not peer-reviewed clinical or regulatory audits.',
       'Cost estimates for Gemini models use illustrative list rate assumptions ($0.075–$0.15/1M input, $0.30–$0.60/1M output) with ~4 chars/token approximation; check Google AI Studio billing logs for exact metered usage.',
-      'Irys Long-Context API (irys.ai/irys-api) is waitlist-gated; without issued credentials, all Irys trials record blocked_no_credentials and are NEVER substituted with Gemini calls.',
+      'Live Gemini trials require server-side GEMINI_API_KEY and are executed strictly on the Node.js Express backend; Static Client Mode evaluates only the local Deterministic VERITAS Baseline.',
       'Benchmark telemetry inputs are synthetic/frozen reference snapshots representing realistic NWP/CAMS/ERA5 and adversarial edge cases (contradictions, null outages, outdated CSVs, prompt injections).',
     ],
   };

@@ -279,26 +279,43 @@ export function createAiStudioRouter(): express.Router {
         };
       }
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              filePart,
-              {
-                text: `File name: ${fileName}\n\nInstruction: ${prompt}\n\nCite exact sections, metrics, or tables present in the document and explicitly note any ambiguities.`,
-              },
-            ],
-          },
-        ],
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      let usedModel = 'gemini-4-hydrogen';
+      let response;
+      const docContents = [
+        {
+          role: 'user' as const,
+          parts: [
+            filePart,
+            {
+              text: `File name: ${fileName}\n\nInstruction: ${prompt}\n\nCite exact sections, metrics, or tables present in the document and explicitly note any ambiguities.`,
+            },
+          ],
         },
-      });
+      ];
+      try {
+        response = await ai.models.generateContent({
+          model: usedModel,
+          contents: docContents,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+      } catch (primaryErr) {
+        const parsed = extractGeminiError(primaryErr, 'Primary document model failed');
+        const canFallback =
+          parsed.status === 429 ||
+          parsed.status === 503 ||
+          /429|RESOURCE_EXHAUSTED|UNAVAILABLE/i.test(parsed.message);
+        if (!canFallback) throw primaryErr;
+        usedModel = 'gemini-3.5-flash-lite';
+        response = await ai.models.generateContent({
+          model: usedModel,
+          contents: docContents,
+        });
+      }
 
       res.json({
-        model: 'gemini-4-hydrogen',
+        model: usedModel,
         fileName,
         mimeType,
         bytes: buffer.byteLength,
@@ -705,14 +722,32 @@ export function createAiStudioRouter(): express.Router {
           ? { retrievalConfig: { latLng: { latitude: lat, longitude: lon } } }
           : undefined;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: query,
-        config: {
-          tools,
-          ...(toolConfig ? { toolConfig } : {}),
-        },
-      });
+      let usedModel = 'gemini-4-hydrogen';
+      let response;
+      const groundingConfig = {
+        tools,
+        ...(toolConfig ? { toolConfig } : {}),
+      };
+      try {
+        response = await ai.models.generateContent({
+          model: usedModel,
+          contents: query,
+          config: groundingConfig,
+        });
+      } catch (primaryErr) {
+        const parsed = extractGeminiError(primaryErr, 'Primary grounding model failed');
+        const canFallback =
+          parsed.status === 429 ||
+          parsed.status === 503 ||
+          /429|RESOURCE_EXHAUSTED|UNAVAILABLE/i.test(parsed.message);
+        if (!canFallback) throw primaryErr;
+        usedModel = 'gemini-3.5-flash-lite';
+        response = await ai.models.generateContent({
+          model: usedModel,
+          contents: query,
+          config: groundingConfig,
+        });
+      }
 
       const groundingMeta = response.candidates?.[0]?.groundingMetadata as
         | {
@@ -751,7 +786,7 @@ export function createAiStudioRouter(): express.Router {
       }
 
       res.json({
-        model: 'gemini-4-hydrogen',
+        model: usedModel,
         mode,
         answer: response.text?.trim() || '',
         citations,

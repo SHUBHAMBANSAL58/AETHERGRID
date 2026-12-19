@@ -23,7 +23,6 @@ import type {
   EnvironmentBundle,
   GeoLocation,
   HistoricalResponse,
-  IrysLongContextConfigStatus,
   MLAnalysisResponse,
   ProviderHealthRecord,
 } from '../types/aethergrid.ts';
@@ -32,7 +31,6 @@ export interface BenchmarkStatusResponse {
   corpusVersion: string;
   caseCounts: { total: number; dev: number; val: number; test: number };
   geminiConfigured: boolean;
-  irysStatus: IrysLongContextConfigStatus;
   latestReport: BenchmarkExperimentReport | null;
 }
 
@@ -41,7 +39,6 @@ export interface HealthStatusResponse {
   service: string;
   timestamp: string;
   geminiConfigured: boolean;
-  irysLongContextConfigured?: boolean;
   runtimeMode?: 'backend' | 'static-client';
   cache: { entries: number; ttlSeconds: number };
   providers: ProviderHealthRecord[];
@@ -56,8 +53,14 @@ function isFileProtocol(): boolean {
   return typeof window !== 'undefined' && window.location?.protocol === 'file:';
 }
 
+function isKnownStaticHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.location?.search?.includes('backend=1')) return false;
+  return /\.(vercel\.app|netlify\.app|github\.io|pages\.dev)$/i.test(window.location?.hostname || '');
+}
+
 export function isStaticFallbackActive(): boolean {
-  return staticBackendUnavailable || isFileProtocol();
+  return staticBackendUnavailable || isFileProtocol() || isKnownStaticHost();
 }
 
 export function resetBackendDetection(): void {
@@ -195,25 +198,9 @@ export async function apiGetHealth(forceProbe = false): Promise<HealthStatusResp
     service: 'AETHERGRID Static Client Mode (Direct Open-Meteo & NASA POWER)',
     timestamp: new Date().toISOString(),
     geminiConfigured: false,
-    irysLongContextConfigured: false,
     runtimeMode: 'static-client',
     cache: getCacheStats(),
     providers: getProviderStatuses(),
-  };
-}
-
-function buildOfflineIrysBlockedStatus(): IrysLongContextConfigStatus {
-  return {
-    configured: false,
-    status: 'blocked_no_credentials',
-    endpointConfigured: false,
-    apiKeyConfigured: false,
-    endpointHost: null,
-    waitlistUrl: 'https://www.irys.ai/irys-api',
-    pricingReference:
-      'Irys Long-Context API pricing & endpoints are waitlist-gated (irys.ai/irys-api).',
-    reason:
-      'Running without Express backend credentials; Irys Long-Context API calls require server-side IRYS_API_ENDPOINT & IRYS_API_KEY.',
   };
 }
 
@@ -233,26 +220,12 @@ function runClientOfflineBenchmark(
       latencyMs: res.latencyMs,
     });
   });
-  const irysStatus = buildOfflineIrysBlockedStatus();
-  const irysTrials = cases.map((tc) =>
-    evaluateBenchmarkAnswer({
-      testCase: tc,
-      providerId: 'irys_long_context',
-      providerLabel: 'Irys Long-Context API (Waitlist)',
-      trialIndex: 1,
-      executionStatus: 'blocked_unconfigured',
-      rawAnswer: '',
-      latencyMs: 0,
-      errorMessage: irysStatus.reason,
-    })
-  );
   return {
     schema: 'aethergrid.benchmark_report.v1',
     corpusVersion: BENCHMARK_CORPUS_VERSION,
     generatedAt: new Date().toISOString(),
     trialsPerCase: 1,
     partitionsIncluded: partitions,
-    irysStatus,
     summaries: [
       summarizeProviderTrials({
         providerId: 'deterministic_baseline',
@@ -260,16 +233,10 @@ function runClientOfflineBenchmark(
         trials: baseTrials,
         statusNote: 'Executed deterministic rule & VERITAS baseline locally in browser.',
       }),
-      summarizeProviderTrials({
-        providerId: 'irys_long_context',
-        providerLabel: 'Irys Long-Context API (Waitlist)',
-        trials: irysTrials,
-        statusNote: `BLOCKED (${irysStatus.status}): ${irysStatus.reason}`,
-      }),
     ],
-    trials: [...baseTrials, ...irysTrials],
+    trials: baseTrials,
     limitations: [
-      'Static client fallback ran only deterministic VERITAS baseline; live Gemini & Irys APIs require running Express server (npm run dev / npm start).',
+      'Static client fallback ran only deterministic VERITAS baseline; live Gemini API trials require running the Express server (npm run dev / npm start).',
     ],
   };
 }
@@ -286,7 +253,6 @@ export async function apiGetBenchmarkStatus(): Promise<BenchmarkStatusResponse> 
       test: BENCHMARK_CORPUS.filter((c) => c.partition === 'test').length,
     },
     geminiConfigured: false,
-    irysStatus: buildOfflineIrysBlockedStatus(),
     latestReport: runClientOfflineBenchmark(['dev', 'val', 'test']),
   };
 }
@@ -297,8 +263,8 @@ export async function apiRunBenchmark(params: {
   trialsPerCase?: number;
   maxCases?: number;
 }): Promise<BenchmarkExperimentReport> {
-  const usesLlmOrIrys = params.providers.some((p) => p !== 'deterministic_baseline');
-  if (!usesLlmOrIrys && isStaticFallbackActive()) {
+  const usesLlm = params.providers.some((p) => p !== 'deterministic_baseline');
+  if (!usesLlm && isStaticFallbackActive()) {
     return runClientOfflineBenchmark(params.partitions);
   }
   const backend = await tryBackendJson<BenchmarkExperimentReport>('/api/benchmark/run', {
@@ -307,7 +273,7 @@ export async function apiRunBenchmark(params: {
     body: JSON.stringify(params),
   });
   if (backend) return backend;
-  if (usesLlmOrIrys) {
+  if (usesLlm) {
     throw new Error(STATIC_AI_UNAVAILABLE_MESSAGE);
   }
   return runClientOfflineBenchmark(params.partitions);

@@ -2,6 +2,18 @@
 
 All notable changes to **AETHERGRID** are documented in this file.
 
+## [2.2.0] — 2026-12-18 — Production Hardening, API Resilience & Bundle Optimization
+
+### Removed
+- Permanently removed unusable waitlist-gated **Irys Long-Context API** (`server/irysLongContext.ts`, `docs/IRYS_INTEGRATION_ASSESSMENT.md`, `IRYS_API_ENDPOINT`/`IRYS_API_KEY`) and `@irys/upload` placeholder schema fields across UI, server routes, benchmark corpus runner, `.env.example`, and docs; refactored `BenchmarkLabModule` to **Gemini & VERITAS Evaluation Lab** and provenance manifests to clean Web Crypto **SHA-256 Metadata Attributes**.
+
+### Fixed & Optimized
+- **Resilient Grounding & Document Analysis (`server/aiStudios.ts`)**: Added bounded fallback from `gemini-4-hydrogen` to `gemini-3.5-flash-lite` on `429 RESOURCE_EXHAUSTED` / `503 UNAVAILABLE` in `/api/ai/grounding` and `/api/ai/docs/analyze`, returning the actual `model` used.
+- **Static Vercel Zero-404 Detection & Routing (`src/lib/apiClient.ts`, `vercel.json`)**: Added `isKnownStaticHost()` detection for `*.vercel.app` / static edge hosts (with `?backend=1` override) to eliminate browser console `404` probes on `/api/*`, plus `vercel.json` SPA rewrites and security headers.
+- **Calm Optional-Key UX (`MapsAndGroundingModule.tsx`)**: Replaced the red missing-key error banner when `VITE_GOOGLE_MAPS_API_KEY` is optional/unset with a calm standby notice and clean button gating.
+- **Dynamic API Curl Origins (`DeveloperPlatformModule.tsx`)**: Replaced hardcoded `http://localhost:3000` with runtime `window.location.origin` in generated cURL snippets.
+- **Code-Splitting & Deferred `jspdf` (`src/App.tsx`, `vite.config.ts`, exporters)**: Lazy-loaded all non-initial modules, dynamically imported `pdfExporter` (`jspdf`) on user click, and configured vendor chunks (`three`, `recharts`, `firebase`, `motion`, `jspdf`, `@vis.gl`).
+
 ## [2.1.0] — 2026-12-18 — Irys Evaluation Lab, NEXUS/VERITAS Hardening & CI Release
 
 ### Added

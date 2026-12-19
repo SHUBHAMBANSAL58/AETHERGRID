@@ -13,9 +13,8 @@ This guide explains how **AETHERGRID** works end-to-end so you can confidently r
 ├── server/
 │   ├── providers.ts              # Open-Meteo & NASA POWER adapters, bounded TTL cache (300 max), ML runner
 │   ├── copilot.ts                # 19-agent NEXUS + VERITAS Copilot, conflict detection, digest, 22s timeout fallback
-│   ├── irysLongContext.ts        # Fail-closed server adapter for waitlist-gated Irys Long-Context API (SSRF + redaction)
 │   ├── benchmarkRunner.ts        # Reproducible experiment runner saving docs/benchmarks/latest-benchmark-results.json
-│   ├── benchmarkRunner.test.ts   # SSRF, fail-closed Irys, conflict detection & runner integration tests
+│   ├── benchmarkRunner.test.ts   # SSRF, conflict detection & benchmark runner integration tests
 │   ├── aiStudios.ts              # 10 /api/ai/* routes with MIME/byte caps & high-cost AI rate limits
 │   ├── geminiClients.ts          # Shared server-side @google/genai clients + secret-redacting error normalizer
 │   ├── liveWs.ts                 # Bidirectional WebSocket bridge (/api/live-ws, Origin CSWSH check, 2 MB frame limit)
@@ -28,7 +27,7 @@ This guide explains how **AETHERGRID** works end-to-end so you can confidently r
 │   ├── types/aethergrid.ts       # Shared TypeScript interfaces for telemetry, EDRG, VERITAS, NEXUS & benchmarks
 │   ├── lib/
 │   │   ├── providersCore.ts      # Isomorphic Open-Meteo / ERA5 / NASA POWER adapters with strict null fallbacks
-│   │   ├── decisionIntelligence.ts # 10-stage pipeline, Proposed EDRG 6-dim scorer & SHA-256 Irys provenance manifest
+│   │   ├── decisionIntelligence.ts # 10-stage pipeline, Proposed EDRG 6-dim scorer & canonical SHA-256 provenance manifest
 │   │   ├── benchmarkCorpus.ts    # Frozen 12-case corpus across dev / val / test held-out partitions
 │   │   ├── benchmarkEvaluator.ts # CI95 stats, deterministic regex baseline & hallucination/injection grader
 │   │   ├── analytics.ts          # WMO codes, US EPA AQI, risk scoring, wind rose, ML regressions, calibrated VERITAS
@@ -63,8 +62,8 @@ This guide explains how **AETHERGRID** works end-to-end so you can confidently r
    - User submits a question -> `POST /api/copilot/chat` passes through `copilotLimiter` (20 req/min) and `sanitizeUserPrompt`, runs `detectBundleConflicts`, builds a SHA-256 `sharedStateDigest`, and isolates context inside `<environmental_document>` boundaries outside `systemInstruction`.
    - Wraps `@google/genai` calls in a `22 s` timeout with bounded fallback; if Gemini times out or fails, `buildDeterministicCopilotFallback` returns a grounded summary without pretending live Gemini succeeded, while `VERITAS` (`verifyCopilotGrounding`) scores calibrated confidence, contradiction flags, injection signals, and explicit `unknowns[]`.
 3. **Decision Intelligence & Evaluation Lab (`DecisionIntelligenceModule.tsx`, `BenchmarkLabModule.tsx`)**:
-   - `buildDecisionIntelligenceReport` unites 10 analytical stages, scores the 6-dimension **Proposed EDRG** framework, and serializes canonical `SHA-256` manifests formatted with `@irys/upload` tags (`PREPARED_NOT_UPLOADED`).
-   - `BenchmarkLabModule.tsx` loads `/api/benchmark/status` (or runs offline `runClientOfflineBenchmark` in static builds) to compare live Gemini runs, fail-closed `irysLongContext` waitlist status, and the non-LLM Deterministic VERITAS baseline across frozen `dev`/`val`/`test` partitions.
+   - `buildDecisionIntelligenceReport` unites 10 analytical stages, scores the 6-dimension **Proposed EDRG** framework, and serializes canonical `SHA-256` manifests with reproducible metadata attributes.
+   - `BenchmarkLabModule.tsx` loads `/api/benchmark/status` (or runs offline `runClientOfflineBenchmark` in static builds) to compare live Gemini runs and the non-LLM Deterministic VERITAS baseline across frozen `dev`/`val`/`test` partitions.
 4. **AI Studios & Live WebSocket (`server/aiStudios.ts`, `server/liveWs.ts`)**:
    - Studio modules (`Docs, Research & Triage`, `Voice, Translate & Audio`, `SVG, Video & Match`, `3D Station & Worlds`, `Maps & Grounding`) call `/api/ai/*` or connect via `WS /api/live-ws` with MIME/byte caps and CSWSH `Origin` validation.
 5. **3D Planetary Explorer, Alerts & Exports (`EarthGlobe.tsx`, `pdfExporter.ts`, `firebase.ts`)**:

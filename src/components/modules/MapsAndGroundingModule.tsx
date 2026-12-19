@@ -140,7 +140,20 @@ export function MapsAndGroundingModule({
 
   useEffect(() => {
     setSelectedMarker(currentLocation);
-  }, [currentLocation]);
+    setGroundingQuery((prev) => {
+      if (
+        !prev.trim() ||
+        prev.startsWith('What air quality monitoring stations, green parks, or urban climate centers are near ') ||
+        prev.startsWith('Find air quality monitoring stations, environmental labs, or large green parks near ') ||
+        prev.startsWith('Latest verified climate, heatwave, or air quality news for ')
+      ) {
+        return groundingMode === 'maps'
+          ? `What air quality monitoring stations, green parks, or urban climate centers are near ${currentLocation.name}?`
+          : `Latest verified climate, heatwave, or air quality news for ${currentLocation.name}, ${currentLocation.country}.`;
+      }
+      return prev;
+    });
+  }, [currentLocation, groundingMode]);
 
   const handleFetchGmpAirQuality = async () => {
     if (!MAPS_API_KEY) {
@@ -267,7 +280,8 @@ export function MapsAndGroundingModule({
             <button
               type="button"
               onClick={handleFetchGmpAirQuality}
-              disabled={gmpAqLoading}
+              disabled={gmpAqLoading || !MAPS_API_KEY}
+              title={!MAPS_API_KEY ? 'Requires VITE_GOOGLE_MAPS_API_KEY in environment' : 'Fetch Google Air Quality API current conditions'}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-cyan-600 hover:bg-cyan-700 disabled:opacity-50 text-white transition-colors"
             >
               <Wind className="w-3.5 h-3.5" />
@@ -336,10 +350,19 @@ export function MapsAndGroundingModule({
                 </p>
               </div>
             ) : (
-              <ErrorBanner
-                title="Maps API Key Missing"
-                message="VITE_GOOGLE_MAPS_API_KEY is missing from environment variables."
-              />
+              <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/8 p-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    Interactive Google Maps View Optional (Key Not Configured)
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-cyan-500/35 bg-cyan-500/10 font-mono text-[10px] text-cyan-700 dark:text-cyan-300">
+                    STANDBY · {currentLocation.name}
+                  </span>
+                </div>
+                <p className="leading-relaxed text-slate-600 dark:text-slate-300">
+                  Add <code className="font-mono text-cyan-700 dark:text-cyan-300">VITE_GOOGLE_MAPS_API_KEY</code> to unlock embedded Google Maps tiles, Place Autocomplete, and direct Google Air Quality lookup. All browser GPS coordinates, quick station switching, Gemini Search/Maps Grounding, and the 3D WebGL Planetary Explorer remain active.
+                </p>
+              </div>
             )
           ) : (
             <APIProvider apiKey={MAPS_API_KEY} language="en">
@@ -402,13 +425,13 @@ export function MapsAndGroundingModule({
                         position={{ lat: selectedMarker.lat, lng: selectedMarker.lon }}
                         onCloseClick={() => setInfoOpen(false)}
                       >
-                        <div className="text-xs text-slate-900 space-y-1 max-w-[220px]">
+                        <div className="text-xs text-slate-900 space-y-1 min-w-[180px] max-w-[260px] pr-2 pb-0.5 leading-snug">
                           <div className="font-semibold">{selectedMarker.name}</div>
                           <div className="font-mono text-[11px] text-slate-600">
                             {selectedMarker.lat.toFixed(3)}°, {selectedMarker.lon.toFixed(3)}°
                           </div>
                           {bundle && selectedMarker.name === currentLocation.name && (
-                            <div className="text-[11px]">
+                            <div className="text-[11px] whitespace-normal">
                               Temp: {bundle.current.temperatureC ?? '—'}°C · US AQI: {bundle.airQuality.usAqi ?? '—'}
                             </div>
                           )}
@@ -506,6 +529,7 @@ export function MapsAndGroundingModule({
           <form onSubmit={handleRunGrounding} className="space-y-2.5">
             <textarea
               rows={3}
+              aria-label="Gemini Search or Maps Grounding query"
               value={groundingQuery}
               onChange={(e) => setGroundingQuery(e.target.value)}
               placeholder={

@@ -12,7 +12,7 @@ flowchart TB
     Shell["AppShell (27 Modules · 5 Nav Groups · Command Palette)"]
     Three["Three.js WebGL Planetary Explorer & 3D Station"]
     EDRG["Decision Intelligence & Proposed EDRG Engine"]
-    EvalLab["Irys vs. Gemini & VERITAS Evaluation Lab"]
+    EvalLab["Gemini & VERITAS Evaluation Lab"]
     Charts["Recharts Telemetry, History & ML Lab"]
     ApiAdapter["src/lib/apiClient.ts (Backend Probe + Static Client Fallback)"]
   end
@@ -28,7 +28,7 @@ flowchart TB
   subgraph Server["Node.js Backend (server.ts · Optional for Static Builds)"]
     Gateway["Express API Gateway (/api/* · Rate Limits · Trust Proxy · Security Headers)"]
     Copilot["server/copilot.ts (NEXUS + Conflicts + Digest + 5 Tools + Timeout Fallback)"]
-    BenchRunner["server/benchmarkRunner.ts & irysLongContext.ts (Waitlist Fail-Closed Adapter)"]
+    BenchRunner["server/benchmarkRunner.ts (Reproducible Corpus Runner)"]
     Studios["server/aiStudios.ts (Gemini Docs, Deep Research, Decisions, Media)"]
     LiveWS["server/liveWs.ts (/api/live-ws Gemini Live Audio Bridge)"]
   end
@@ -37,7 +37,6 @@ flowchart TB
     OpenMeteo["Open-Meteo (Weather NWP, CAMS US EPA AQI, Geocoding, ERA5 Archive)"]
     NasaPower["NASA POWER (CERES / MERRA-2 Cross-Validation)"]
     Gemini["Google Gemini API (@google/genai · Server-Side Only)"]
-    IrysAPI["Irys Long-Context API (irys.ai/irys-api · Waitlist-Gated · Fail-Closed)"]
     Firebase["Firebase Auth + Cloud Firestore (Owner-Scoped via firestore.rules)"]
   end
 
@@ -66,7 +65,6 @@ flowchart TB
   Providers --> NasaPower
   Copilot --> Gemini
   BenchRunner --> Gemini
-  BenchRunner --> IrysAPI
   Studios --> Gemini
   LiveWS --> Gemini
 ```
@@ -118,7 +116,7 @@ AETHERGRID supports two execution topologies without diverging core scientific m
 Located in `src/components/shell/AppShell.tsx` and `src/App.tsx`:
 
 - **Observatory (6)**: `command-center`, `planetary-explorer`, `maps-grounding`, `weather`, `air-quality`, `forecast`.
-- **Analysis & Decision (10)**: `decision-intelligence` *(flagship)*, `benchmark-lab` *(Irys & Eval Lab)*, `risk-center`, `climate-history`, `city-intelligence`, `copilot`, `intelligence-suite`, `ml-lab`, `research-workspace`, `context-graph`.
+- **Analysis & Decision (10)**: `decision-intelligence` *(flagship)*, `benchmark-lab` *(AI Eval Lab)*, `risk-center`, `climate-history`, `city-intelligence`, `copilot`, `intelligence-suite`, `ml-lab`, `research-workspace`, `context-graph`.
 - **AI & Spatial Studios (4)**: `voice-audio-lab`, `creative-media-lab`, `spatial-game-lab`, `sentinel-game`.
 - **Operations (3)**: `alerts`, `reports`, `saved-locations`.
 - **Platform (4)**: `data-sources`, `developer-platform`, `profile`, `admin-monitor`.

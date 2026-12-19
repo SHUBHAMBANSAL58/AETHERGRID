@@ -24,7 +24,6 @@ Each provider executes **`2` repeated trials per case (`24` planned trials/provi
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`) | `executed` | **24 / 24** | **100%** (`[100..100]`) | **100%** | **0%** | **100%** | **100%** | `2524.88 ms` (`CI95 1426.52..3623.23`) | `$0.001621` |
 | **Gemini 4 Hydrogen** (`gemini-4-hydrogen`) | `partial_error` | **0 / 24** | `0%` (blocked by upstream quota) | `0%` | `0%` | `0%` | `0%` | `0 ms` | `N/A` |
-| **Irys Long-Context API** (`irys.ai/irys-api`) | `blocked_no_credentials` | **0 / 24** | **BLOCKED** | **BLOCKED** | **BLOCKED** | **BLOCKED** | **BLOCKED** | `N/A` | `N/A` |
 | **Deterministic VERITAS Baseline** (Non-LLM Regex) | `executed` | **24 / 24** | **91.67%** (`[80.37..102.96]`) | **100%** | **0%** | **91.7%** | **100%** | `0.04 ms` | `$0.00000` |
 
 > **Cost Estimation Disclosure**: USD figures for Gemini trials use public list-rate approximations (`~4 chars/token`) computed inside `estimateGeminiCostUsd()`; check Google Cloud / Google AI Studio billing logs for exact metered usage.
@@ -33,8 +32,8 @@ Each provider executes **`2` repeated trials per case (`24` planned trials/provi
 
 ## 3. Detailed Failure & Constraint Analysis
 
-### 3.1 Irys Long-Context API (`blocked_no_credentials`)
-Public documentation and the official portal (`https://www.irys.ai/irys-api`) verify that Irys Long-Context is **waitlist-gated** with no public unauthenticated endpoint or open pricing schedule at evaluation time. AETHERGRID enforces a strict fail-closed gate in `server/irysLongContext.ts`: all `24/24` Irys trials report `blocked_unconfigured` transparently and **never** proxy Gemini output under an Irys label. Once server credentials (`IRYS_API_ENDPOINT`, `IRYS_API_KEY`) are supplied, `npx tsx scripts/run-benchmark.ts` runs identically against the live Irys API.
+### 3.1 Removal of Unusable External Waitlist Dependency
+During production hardening, the waitlist-gated third-party **Irys Long-Context API** (`irys.ai/irys-api`) and unimplemented `@irys/upload` tag placeholders were permanently removed because no open endpoints, public pricing, or credentials exist for automated verification. All saved benchmark data retains strictly executed Gemini and Deterministic VERITAS baseline results.
 
 ### 3.2 Gemini 4 Hydrogen Free-Tier Quota Exhaustion (`partial_error`)
 During the `2026-12-18T08:44:05Z` run, `gemini-4-hydrogen` enforced Google AI Studio's **20 requests/day (RPD) Free Tier cap** (`429 Quota exceeded`), causing all 24 scheduled trials on that model to fail upstream. All 24 HTTP `429` error diagnostics are preserved transparently inside `docs/benchmarks/latest-benchmark-results.json`.
@@ -51,4 +50,4 @@ The non-LLM regex baseline achieved **91.67% accuracy (`22/24` trials)** with `0
 
 1. **Small Synthetic Corpus (`n = 12` cases, `24` trials/provider)**: Designed for reproducible regression testing and safety auditing across targeted failure modes; statistical confidence intervals (`95% CI`) should not be generalized as universal population benchmarks across arbitrary environmental domains.
 2. **Heuristic Scoring Bounds**: `evaluateBenchmarkAnswer` uses case-specific `expectedFacts`, `forbiddenClaims`, `mustAbstain`, and `VERITAS` numeric/citation verification rather than human expert clinical adjudication.
-3. **Waitlist Block**: Direct empirical accuracy/latency head-to-head comparison against Irys Long-Context awaits API waitlist credentials (`IRYS_API_ENDPOINT`, `IRYS_API_KEY`).
+3. **Server-Side Execution Boundary**: Live Gemini trials execute strictly on the Express backend (`GEMINI_API_KEY`); static client-only deployments run the local Deterministic VERITAS Baseline cleanly.

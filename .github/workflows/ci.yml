@@ -61,7 +61,7 @@ jobs:
 
       - name: Verify offline reproducible benchmark harness
         run: |
-          echo "Note: Live Gemini/Irys API trials are skipped when server secrets are unset in CI."
+          echo "Note: Live Gemini API trials are skipped when server secrets are unset in CI."
           bunx tsx scripts/run-benchmark.ts --dry-run
 
       - name: Production Vite build

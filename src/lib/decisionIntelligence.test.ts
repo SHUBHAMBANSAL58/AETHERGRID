@@ -226,7 +226,7 @@ test('buildDecisionIntelligenceDossier downgrades cleanly to Insufficient Data w
   assert.ok(dossier.recommendations.some((r) => r.id === 'rec-refresh'));
 });
 
-test('buildCanonicalProvenanceManifest creates deterministic SHA-256 digest and Irys tag metadata', async () => {
+test('buildCanonicalProvenanceManifest creates deterministic SHA-256 digest and provenance metadata attributes', async () => {
   const bundle = makeNominalBundle();
   const dossier = buildDecisionIntelligenceDossier({
     bundle,
@@ -239,7 +239,7 @@ test('buildCanonicalProvenanceManifest creates deterministic SHA-256 digest and 
 
   assert.equal(manifestA.sha256Hex.length, 64);
   assert.equal(manifestA.sha256Hex, manifestB.sha256Hex);
-  assert.equal(manifestA.irysIntegrationStatus, 'PREPARED_NOT_UPLOADED');
-  assert.equal(manifestA.withinIrysFreeTier100KiB, true);
-  assert.ok(manifestA.irysTags.some((t) => t.name === 'Payload-SHA256' && t.value === manifestA.sha256Hex));
+  assert.equal(manifestA.digestAlgorithm, 'SHA-256');
+  assert.ok(manifestA.integrityNote.includes('Web Crypto'));
+  assert.ok(manifestA.metadataAttributes.some((t) => t.name === 'Payload-SHA256' && t.value === manifestA.sha256Hex));
 });

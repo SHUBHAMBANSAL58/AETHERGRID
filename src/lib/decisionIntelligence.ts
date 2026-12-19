@@ -666,11 +666,10 @@ export async function buildCanonicalProvenanceManifest(
     },
     sha256Hex,
     contentByteLength: bytes.byteLength,
-    withinIrysFreeTier100KiB: bytes.byteLength < 100 * 1024,
-    irysIntegrationStatus: 'PREPARED_NOT_UPLOADED',
-    irysNote:
-      'Canonical SHA-256 digest and Irys @irys/upload tag metadata computed locally. No wallet private key or funded Irys uploader is configured in this runtime, so no on-chain transaction was broadcast.',
-    irysTags: [
+    digestAlgorithm: 'SHA-256',
+    integrityNote:
+      'Canonical SHA-256 digest and provenance metadata attributes computed locally via Web Crypto API for reproducible verification.',
+    metadataAttributes: [
       { name: 'App-Name', value: 'AETHERGRID' },
       { name: 'Content-Type', value: 'application/json' },
       { name: 'Schema', value: 'aethergrid.provenance_manifest.v1' },

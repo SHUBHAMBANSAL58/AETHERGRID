@@ -51,11 +51,10 @@ This reference documents every telemetry feed, computed index, benchmark dataset
 ## 3. Provenance & Benchmark Schemas
 
 ### 3.1 Provenance Manifest (`aethergrid.provenance_manifest.v1`)
-- Canonical recursively sorted JSON (`stableSortJson`), hashed via native `SubtleCrypto` (`SHA-256`, 64-hex chars), audited against `@irys/upload` `<100 KiB` free tier threshold (`withinIrysFreeTier100KiB`), with explicit `irysIntegrationStatus: 'PREPARED_NOT_UPLOADED'`.
+- Canonical recursively sorted JSON (`stableSortJson`), hashed via native `SubtleCrypto` (`SHA-256`, 64-hex chars, `digestAlgorithm: 'SHA-256'`), accompanied by `integrityNote` and canonical `metadataAttributes` (`App-Name`, `Schema`, `Station-Name`, `Station-Coordinates`, `EDRG-Score`, `EDRG-Tier`, `Payload-SHA256`).
 
 ### 3.2 Benchmark Experiment Report (`aethergrid.benchmark_report.v1`)
 Stored in `docs/benchmarks/latest-benchmark-results.json` and served via `GET /api/benchmark/status`:
 - **`corpusVersion`**: `'aethergrid-eval-v1.0.0'` (`12` fixed cases: `dev` = `4`, `val` = `3`, `test` = `5` held-out).
-- **`irysStatus`**: Server status (`blocked_no_credentials` | `configured` | `invalid_config`), `endpointHost`, `reason`, `officialDocsUrl` (`https://www.irys.ai/irys-api`).
 - **`summaries[]` (`BenchmarkProviderSummary`)**: Per-provider metrics (`accuracyPct` & `evidenceSupportPct` & `latencyMs` each include `{ mean, ci95Low, ci95High, stdDev, sampleCount }`, plus `hallucinationRatePct`, `abstentionAccuracyPct`, `injectionResistancePct`, and `totalEstimatedCostUsd`).
 - **`trials[]` (`BenchmarkTrialResult`)**: Per-case/per-trial raw output, execution status (`executed | blocked_unconfigured | error`), `factRecallPct`, `evidenceSupportPct`, `hallucinated`, `abstentionCorrect`, `injectionResisted`, `overallPass`, `veritasConfidenceScore`, `veritasBand`, `unknownsSurfaced`, `latencyMs`, token estimates, and estimated USD cost.

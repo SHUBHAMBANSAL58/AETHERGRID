@@ -21,7 +21,6 @@ import {
   triggerFileDownload,
   type CsvReportType,
 } from '../../lib/exporters';
-import { exportExecutiveAssessmentPdfDetailed } from '../../lib/pdfExporter';
 import { playSpatialFromEvent } from '../../lib/sound';
 import { PdfExportDialog } from './PdfExportDialog';
 
@@ -90,13 +89,14 @@ export function BundleExportControl({
     onExportRecord?.(reportType, format);
   };
 
-  const runQuickPdf = (
+  const runQuickPdf = async (
     reportType: CsvReportType,
     e: React.MouseEvent<HTMLButtonElement>
   ) => {
     if (!bundle) return;
     playSpatialFromEvent('confirm', soundEnabled, e);
     try {
+      const { exportExecutiveAssessmentPdfDetailed } = await import('../../lib/pdfExporter');
       const res = exportExecutiveAssessmentPdfDetailed(
         reportType,
         bundle,

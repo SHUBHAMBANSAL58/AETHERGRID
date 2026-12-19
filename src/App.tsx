@@ -80,28 +80,49 @@ const SentinelGame = React.lazy(() =>
   import('./components/game/SentinelGame').then((m) => ({ default: m.SentinelGame }))
 );
 import { CommandCenter } from './components/modules/CommandCenter';
-import {
-  AirQualityModule,
-  LiveWeatherModule,
-  RiskCenterModule,
-} from './components/modules/WeatherAndAqiViews';
-import {
-  ForecastIntelligenceModule,
-  MLLabModule,
-} from './components/modules/ForecastAndMLModule';
-import {
-  CityIntelligenceModule,
-  ClimateHistoryModule,
-} from './components/modules/ClimateAndCityModules';
-import { CopilotModule } from './components/modules/CopilotModule';
-import { ResearchWorkspaceModule } from './components/modules/ResearchWorkspaceModule';
-import {
-  AlertsModule,
-  DataSourcesAndAdminModule,
-  ProfilePreferencesModule,
-  ReportsModule,
-  SavedLocationsModule,
-} from './components/modules/OperationsModules';
+
+const LiveWeatherModule = React.lazy(() =>
+  import('./components/modules/WeatherAndAqiViews').then((m) => ({ default: m.LiveWeatherModule }))
+);
+const AirQualityModule = React.lazy(() =>
+  import('./components/modules/WeatherAndAqiViews').then((m) => ({ default: m.AirQualityModule }))
+);
+const RiskCenterModule = React.lazy(() =>
+  import('./components/modules/WeatherAndAqiViews').then((m) => ({ default: m.RiskCenterModule }))
+);
+const ForecastIntelligenceModule = React.lazy(() =>
+  import('./components/modules/ForecastAndMLModule').then((m) => ({ default: m.ForecastIntelligenceModule }))
+);
+const MLLabModule = React.lazy(() =>
+  import('./components/modules/ForecastAndMLModule').then((m) => ({ default: m.MLLabModule }))
+);
+const CityIntelligenceModule = React.lazy(() =>
+  import('./components/modules/ClimateAndCityModules').then((m) => ({ default: m.CityIntelligenceModule }))
+);
+const ClimateHistoryModule = React.lazy(() =>
+  import('./components/modules/ClimateAndCityModules').then((m) => ({ default: m.ClimateHistoryModule }))
+);
+const CopilotModule = React.lazy(() =>
+  import('./components/modules/CopilotModule').then((m) => ({ default: m.CopilotModule }))
+);
+const ResearchWorkspaceModule = React.lazy(() =>
+  import('./components/modules/ResearchWorkspaceModule').then((m) => ({ default: m.ResearchWorkspaceModule }))
+);
+const AlertsModule = React.lazy(() =>
+  import('./components/modules/OperationsModules').then((m) => ({ default: m.AlertsModule }))
+);
+const DataSourcesAndAdminModule = React.lazy(() =>
+  import('./components/modules/OperationsModules').then((m) => ({ default: m.DataSourcesAndAdminModule }))
+);
+const ProfilePreferencesModule = React.lazy(() =>
+  import('./components/modules/OperationsModules').then((m) => ({ default: m.ProfilePreferencesModule }))
+);
+const ReportsModule = React.lazy(() =>
+  import('./components/modules/OperationsModules').then((m) => ({ default: m.ReportsModule }))
+);
+const SavedLocationsModule = React.lazy(() =>
+  import('./components/modules/OperationsModules').then((m) => ({ default: m.SavedLocationsModule }))
+);
 
 const DEFAULT_PREFS: UserPreferences = {
   tempUnit: 'C',

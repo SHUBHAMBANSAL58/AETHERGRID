@@ -152,3 +152,25 @@ test('apiCallAiEndpoint surfaces clear static-mode explanation when /api/copilot
     resetBackendDetection();
   }
 });
+
+test('isStaticFallbackActive skips /api probes automatically on static Vercel/Netlify hostnames unless backend=1', async () => {
+  resetBackendDetection();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    location: { protocol: 'https:', hostname: 'aethergrid-rouge.vercel.app', search: '' },
+  };
+  try {
+    assert.equal(isStaticFallbackActive(), true);
+    (globalThis as { window?: unknown }).window = {
+      location: { protocol: 'https:', hostname: 'aethergrid-rouge.vercel.app', search: '?backend=1' },
+    };
+    assert.equal(isStaticFallbackActive(), false);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    resetBackendDetection();
+  }
+});

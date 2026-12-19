@@ -26,6 +26,13 @@ interface EndpointDoc {
   buildTs: (loc: GeoLocation) => string;
 }
 
+function getApiOrigin(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return 'https://your-aethergrid-host';
+}
+
 const ENDPOINTS: EndpointDoc[] = [
   {
     id: 'bundle',
@@ -38,7 +45,7 @@ const ENDPOINTS: EndpointDoc[] = [
     buildLiveUrl: (loc) =>
       `/api/environment/bundle?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}&country=${encodeURIComponent(loc.country)}`,
     buildCurl: (loc) =>
-      `curl -s "http://localhost:3000/api/environment/bundle?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}&name=${encodeURIComponent(loc.name)}"`,
+      `curl -s "${getApiOrigin()}/api/environment/bundle?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}&name=${encodeURIComponent(loc.name)}"`,
     buildTs: (loc) =>
       `const res = await fetch(\`/api/environment/bundle?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}&name=${encodeURIComponent(loc.name)}\`);\nconst bundle = await res.json();`,
   },
@@ -56,7 +63,7 @@ const ENDPOINTS: EndpointDoc[] = [
       return `/api/history?lat=${loc.lat}&lon=${loc.lon}&start=${start}&end=${end}&name=${encodeURIComponent(loc.name)}`;
     },
     buildCurl: (loc) =>
-      `curl -s "http://localhost:3000/api/history?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}&start=2026-01-01&end=2026-01-14"`,
+      `curl -s "${getApiOrigin()}/api/history?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}&start=2026-01-01&end=2026-01-14"`,
     buildTs: (loc) =>
       `const res = await fetch(\`/api/history?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}&start=\${start}&end=\${end}\`);\nconst history = await res.json();`,
   },
@@ -71,7 +78,7 @@ const ENDPOINTS: EndpointDoc[] = [
     buildLiveUrl: (loc) =>
       `/api/research/datasets?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}&country=${encodeURIComponent(loc.country)}`,
     buildCurl: (loc) =>
-      `curl -s "http://localhost:3000/api/research/datasets?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}"`,
+      `curl -s "${getApiOrigin()}/api/research/datasets?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}"`,
     buildTs: (loc) =>
       `const res = await fetch(\`/api/research/datasets?lat=${loc.lat.toFixed(4)}&lon=${loc.lon.toFixed(4)}\`);\nconst validation = await res.json();`,
   },
@@ -84,7 +91,7 @@ const ENDPOINTS: EndpointDoc[] = [
     responseShape: '{ generatedAt, bundles: EnvironmentBundle[] }',
     canLiveTest: false,
     buildCurl: (loc) =>
-      `curl -X POST http://localhost:3000/api/compare -H "Content-Type: application/json" -d '{"cities":[{"name":"${loc.name}","country":"${loc.country}","lat":${loc.lat},"lon":${loc.lon}}]}'`,
+      `curl -X POST ${getApiOrigin()}/api/compare -H "Content-Type: application/json" -d '{"cities":[{"name":"${loc.name}","country":"${loc.country}","lat":${loc.lat},"lon":${loc.lon}}]}'`,
     buildTs: (loc) =>
       `const res = await fetch('/api/compare', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ cities: [{ name: '${loc.name}', country: '${loc.country}', lat: ${loc.lat}, lon: ${loc.lon} }] }),\n});`,
   },
@@ -97,7 +104,7 @@ const ENDPOINTS: EndpointDoc[] = [
     responseShape: '{ location, generatedAt, windowDays, modelVersions, anomalies[], trend, correlations[], forecastEval, limitations[] }',
     canLiveTest: false,
     buildCurl: (loc) =>
-      `curl -X POST http://localhost:3000/api/ml/analyze -H "Content-Type: application/json" -d '{"location":{"name":"${loc.name}","country":"${loc.country}","lat":${loc.lat},"lon":${loc.lon}},"windowDays":30}'`,
+      `curl -X POST ${getApiOrigin()}/api/ml/analyze -H "Content-Type: application/json" -d '{"location":{"name":"${loc.name}","country":"${loc.country}","lat":${loc.lat},"lon":${loc.lon}},"windowDays":30}'`,
     buildTs: (loc) =>
       `const res = await fetch('/api/ml/analyze', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ location: { name: '${loc.name}', country: '${loc.country}', lat: ${loc.lat}, lon: ${loc.lon} }, windowDays: 30 }),\n});`,
   },
@@ -110,7 +117,7 @@ const ENDPOINTS: EndpointDoc[] = [
     responseShape: '{ answer, model, toolsUsed[], sources[], agentSteps[], agentsInvoked[], veritasAudit, latencyMs }',
     canLiveTest: false,
     buildCurl: (loc) =>
-      `curl -X POST http://localhost:3000/api/copilot/chat -H "Content-Type: application/json" -d '{"question":"Summarize hazard drivers","location":{"name":"${loc.name}","country":"${loc.country}","lat":${loc.lat},"lon":${loc.lon}}}'`,
+      `curl -X POST ${getApiOrigin()}/api/copilot/chat -H "Content-Type: application/json" -d '{"question":"Summarize hazard drivers","location":{"name":"${loc.name}","country":"${loc.country}","lat":${loc.lat},"lon":${loc.lon}}}'`,
     buildTs: (loc) =>
       `const res = await fetch('/api/copilot/chat', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ question: 'Summarize hazard drivers', location }),\n});`,
   },
@@ -123,7 +130,7 @@ const ENDPOINTS: EndpointDoc[] = [
     responseShape: '{ checkedAt, providers: ProviderHealthRecord[] }',
     canLiveTest: true,
     buildLiveUrl: () => '/api/providers/status',
-    buildCurl: () => 'curl -s "http://localhost:3000/api/providers/status"',
+    buildCurl: () => `curl -s "${getApiOrigin()}/api/providers/status"`,
     buildTs: () => `const res = await fetch('/api/providers/status');\nconst status = await res.json();`,
   },
 ];

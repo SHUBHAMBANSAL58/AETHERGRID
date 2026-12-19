@@ -21,7 +21,6 @@ import {
   buildReportFilename,
   triggerFileDownload,
 } from '../../lib/exporters';
-import { exportExecutiveAssessmentPdf } from '../../lib/pdfExporter';
 import { playSpatialFromEvent } from '../../lib/sound';
 import { GLOBAL_MONITORING_CITIES } from '../globe/earthData';
 import { apiCompareCities } from '../../lib/apiClient';
@@ -628,9 +627,10 @@ export function RiskCenterModule({
     setExportNotice(`Exported ${filename}`);
   };
 
-  const handleExportRiskPdf = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleExportRiskPdf = async (e: React.MouseEvent<HTMLButtonElement>) => {
     playSpatialFromEvent('confirm', soundEnabled, e);
     try {
+      const { exportExecutiveAssessmentPdf } = await import('../../lib/pdfExporter');
       const filename = exportExecutiveAssessmentPdf('risk', bundle);
       setExportNotice(`Exported ${filename}`);
     } catch (err) {

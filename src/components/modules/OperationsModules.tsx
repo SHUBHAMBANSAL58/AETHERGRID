@@ -32,7 +32,6 @@ import { COSMIC_PRESET_REGISTRY } from '../backgrounds/cosmicEngine';
 import { buildCsvReport, buildJsonReport, triggerFileDownload, type CsvReportType } from '../../lib/exporters';
 import { logReportToCloud } from '../../lib/firebase';
 import { buildExecutiveAssessmentModel, type ExecutiveReportType } from '../../lib/pdfAssessmentData';
-import { exportExecutiveAssessmentPdfDetailed } from '../../lib/pdfExporter';
 import { apiGetHealth } from '../../lib/apiClient';
 import { DualLineChart } from '../charts/TelemetryCharts';
 import { PdfExportDialog } from '../ui/PdfExportDialog';
@@ -278,6 +277,7 @@ export function ReportsModule({
     if (format === 'pdf') {
       setExportingPdf(true);
       try {
+        const { exportExecutiveAssessmentPdfDetailed } = await import('../../lib/pdfExporter');
         const result = exportExecutiveAssessmentPdfDetailed(
           executiveReportType,
           bundle,
