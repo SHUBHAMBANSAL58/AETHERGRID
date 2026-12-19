@@ -12,6 +12,7 @@ import { Bot, ExternalLink, Globe, MapPin, Navigation, Search, Wind } from 'luci
 import type { EnvironmentBundle, GeoLocation, GroundingCitation, ModuleId } from '../../types/aethergrid';
 import { haversineDistanceKm } from '../../lib/analytics';
 import { GLOBAL_MONITORING_CITIES } from '../globe/earthData';
+import { Equirectangular2DMap } from '../globe/Equirectangular2DMap';
 import { apiCallAiEndpoint } from '../../lib/apiClient';
 import { ErrorBanner, Panel, SectionHeader } from '../ui/Primitives';
 
@@ -124,6 +125,7 @@ export function MapsAndGroundingModule({
   quotaExceeded: boolean;
 }) {
   const [selectedMarker, setSelectedMarker] = useState<GeoLocation | null>(currentLocation);
+  const [hoveredFallbackCity, setHoveredFallbackCity] = useState<GeoLocation | null>(null);
   const [infoOpen, setInfoOpen] = useState(true);
   const [gmpAirQuality, setGmpAirQuality] = useState<AirQualityApiResult | null>(null);
   const [gmpAqLoading, setGmpAqLoading] = useState(false);
@@ -350,18 +352,29 @@ export function MapsAndGroundingModule({
                 </p>
               </div>
             ) : (
-              <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/8 p-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    Interactive Google Maps View Optional (Key Not Configured)
-                  </span>
-                  <span className="px-2 py-0.5 rounded border border-cyan-500/35 bg-cyan-500/10 font-mono text-[10px] text-cyan-700 dark:text-cyan-300">
-                    STANDBY · {currentLocation.name}
-                  </span>
+              <div className="space-y-3">
+                <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/8 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <p className="leading-relaxed text-slate-600 dark:text-slate-300">
+                    Showing built-in <span className="font-semibold text-slate-900 dark:text-slate-100">2D Global Station Map</span>. To unlock Google Maps tiles, Place Autocomplete, and Google Air Quality lookup, add{' '}
+                    <code className="font-mono text-cyan-700 dark:text-cyan-300">VITE_GOOGLE_MAPS_API_KEY</code>{' '}
+                    in your host&apos;s Environment Variables (e.g. Vercel Project Settings → Environment Variables) and redeploy.
+                  </p>
                 </div>
-                <p className="leading-relaxed text-slate-600 dark:text-slate-300">
-                  Add <code className="font-mono text-cyan-700 dark:text-cyan-300">VITE_GOOGLE_MAPS_API_KEY</code> to unlock embedded Google Maps tiles, Place Autocomplete, and direct Google Air Quality lookup. All browser GPS coordinates, quick station switching, Gemini Search/Maps Grounding, and the 3D WebGL Planetary Explorer remain active.
-                </p>
+                <div className="relative h-[380px] w-full rounded-xl overflow-hidden border ag-hairline bg-[#060D1A]">
+                  <Equirectangular2DMap
+                    compact
+                    cities={GLOBAL_MONITORING_CITIES}
+                    currentLocation={currentLocation}
+                    hoveredCity={hoveredFallbackCity}
+                    onHoverCity={setHoveredFallbackCity}
+                    onSelectLocation={onSelectLocation}
+                  />
+                  <div className="pointer-events-none absolute top-3 left-3 rounded-lg border border-cyan-500/30 bg-slate-950/80 px-2.5 py-1.5 text-[11px] font-mono text-slate-200">
+                    {hoveredFallbackCity
+                      ? `${hoveredFallbackCity.name}, ${hoveredFallbackCity.country} · ${hoveredFallbackCity.lat.toFixed(2)}°, ${hoveredFallbackCity.lon.toFixed(2)}°`
+                      : `${currentLocation.name} · ${currentLocation.lat.toFixed(3)}°, ${currentLocation.lon.toFixed(3)}° · Click any station pin`}
+                  </div>
+                </div>
               </div>
             )
           ) : (

@@ -15,6 +15,7 @@ export function Equirectangular2DMap({
   showSmokeOverlay = false,
   onHoverCity,
   onSelectLocation,
+  compact = false,
 }: {
   cities: GeoLocation[];
   currentLocation: GeoLocation;
@@ -24,6 +25,7 @@ export function Equirectangular2DMap({
   showSmokeOverlay?: boolean;
   onHoverCity: (city: GeoLocation | null) => void;
   onSelectLocation: (loc: GeoLocation) => void;
+  compact?: boolean;
 }) {
   const w = 1000;
   const h = 500;
@@ -31,7 +33,7 @@ export function Equirectangular2DMap({
   const yFor = (lat: number) => ((90 - lat) / 180) * h;
 
   return (
-    <div className="w-full h-full flex items-center justify-center bg-[#060D1A] pt-20 pb-16 px-4">
+    <div className={`w-full h-full flex items-center justify-center bg-[#060D1A] ${compact ? 'p-3 pt-11' : 'pt-20 pb-16 px-4'}`}>
       <svg
         viewBox={`0 0 ${w} ${h}`}
         className="w-full h-full max-h-[460px]"

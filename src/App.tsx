@@ -393,7 +393,7 @@ export default function App() {
       if (msg.includes('auth/unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
         setAuthNotice(
-          `Google Sign-In requires adding "${host}" to Firebase Console → Authentication → Settings → Authorized domains. Live telemetry and local workspace features remain active.`
+          `Add "${host}" to Firebase Console (project animated-bucksaw-sfx4d) → Authentication → Settings → Authorized domains to enable Google Sign-In. Live telemetry and local workspace features remain active.`
         );
       } else {
         setAuthNotice(msg || 'Google sign-in popup was cancelled or blocked.');
@@ -940,12 +940,36 @@ export default function App() {
         onSignOut={handleSignOut}
       >
         {authNotice && (
-          <div className="mb-4">
-            <ErrorBanner
-              title="Authentication Notice"
-              message={authNotice}
-              onRetry={() => setAuthNotice(null)}
-            />
+          <div
+            role="status"
+            className="mb-4 rounded-xl border border-amber-500/35 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-start justify-between gap-3"
+          >
+            <div className="space-y-1 max-w-3xl">
+              <div className="font-semibold text-amber-950 dark:text-amber-100">
+                Google Sign-In Domain Authorization Needed
+              </div>
+              <p className="leading-relaxed">{authNotice}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {typeof window !== 'undefined' && authNotice.includes('Authorized domains') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(window.location.hostname).catch(() => {});
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 font-medium transition-colors"
+                >
+                  Copy Domain
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setAuthNotice(null)}
+                className="px-2.5 py-1.5 rounded-lg border ag-hairline bg-white/80 dark:bg-slate-900/70 hover:border-amber-500/50 text-slate-800 dark:text-slate-100 font-medium transition-colors"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
         <AppErrorBoundary key={activeModule}>
